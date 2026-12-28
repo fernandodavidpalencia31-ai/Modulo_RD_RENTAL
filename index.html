@@ -2639,7 +2639,7 @@
             const titleEl = document.getElementById('orders-view-title');
             const subEl = document.getElementById('orders-view-subtitle');
             const thActions = document.getElementById('th-orders-actions');
-            if (thActions) thActions.classList.toggle('hidden', !isAnyRegistradasSection);
+            if (thActions) thActions.classList.add('hidden');
 
             if (titleEl) {
                 if (isRegistradasSection) {
@@ -2701,7 +2701,7 @@
             const tbody = document.getElementById('orders-tbody');
             const mobileWrap = document.getElementById('orders-cards-mobile');
             if (filtered.length === 0) {
-                const colSpan = isAnyRegistradasSection ? 7 : 6;
+                const colSpan = 6;
                 let emptyMsg = 'No se registran pedidos pendientes de despacho.';
                 if (isRegistradasSection) emptyMsg = 'No se registran documentos de despacho en el archivo histórico.';
                 if (isRecRegistradasSection) emptyMsg = 'No se registran documentos de recepción en el archivo histórico.';
@@ -2753,24 +2753,7 @@
                     ? 'Clic derecho para mostrar la opción "Recepcionar equipos"'
                     : '';
 
-                const actionsCell = isAnyRegistradasSection
-                    ? `<td class="py-3.5 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
-                            <div class="inline-flex items-center gap-1.5">
-                                <button type="button" onclick="openOrder('${ord.id}', '${isRecRegistradasSection ? 'recepcion-registradas' : 'registradas'}')"
-                                    title="${isRecRegistradasSection ? 'Ver o editar actas de recepción' : 'Ver o editar actas de despacho'}"
-                                    class="inline-flex items-center gap-1 bg-white border border-gray-300 hover:bg-gray-50 text-[#111111] text-xs font-bold px-2.5 py-1.5 rounded transition">
-                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                                    <span>Editar</span>
-                                </button>
-                                <button type="button" onclick="openPdfPreview('${ord.id}')"
-                                    title="Imprimir Acta en PDF"
-                                    class="inline-flex items-center gap-1 bg-white border border-gray-300 hover:bg-gray-50 text-[#111111] text-xs font-bold px-2.5 py-1.5 rounded transition">
-                                    <i data-lucide="printer" class="w-3.5 h-3.5"></i>
-                                    <span>PDF Acta</span>
-                                </button>
-                            </div>
-                       </td>`
-                    : '';
+                const actionsCell = '';
 
                 return `
                     <tr onclick="openOrder('${ord.id}')" oncontextmenu="handleOrderContextMenu(event, '${ord.id}')" title="${rowTitle}" class="hover:bg-gray-50/90 cursor-pointer transition">
@@ -2800,12 +2783,7 @@
                     else if (isPartial) badgeClass = 'bg-amber-100 text-amber-800 border border-amber-200';
                     else if (isReceived) badgeClass = 'bg-blue-100 text-blue-800 border border-blue-200';
 
-                    const extraBtns = isAnyRegistradasSection
-                        ? `<div class="flex items-center gap-2 mt-3 pt-2.5 border-t border-gray-100" onclick="event.stopPropagation()">
-                                <button type="button" onclick="openOrder('${ord.id}', '${isRecRegistradasSection ? 'recepcion-registradas' : 'registradas'}')" class="flex-1 rd-btn rd-btn-outline">Editar</button>
-                                <button type="button" onclick="openPdfPreview('${ord.id}')" class="flex-1 rd-btn rd-btn-secondary">PDF Acta</button>
-                           </div>`
-                        : '';
+                    const extraBtns = '';
 
                     return `
                         <div onclick="openOrder('${ord.id}')" class="bg-white border border-rd-border rounded-lg p-4 shadow-xs active:scale-[0.99] transition cursor-pointer">
