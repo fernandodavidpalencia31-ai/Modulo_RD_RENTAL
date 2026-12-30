@@ -1167,6 +1167,19 @@
                     </div>
                 </div>
 
+                <!-- Auto-detección de PDF recién descargado (Chrome/Edge) -->
+                <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="qr-watch-dot" class="w-2 h-2 rounded-full bg-gray-400 shrink-0"></span>
+                        <span id="qr-watch-label" class="font-semibold text-slate-700 truncate">Auto-cargar PDF al descargar: desactivado</span>
+                    </div>
+                    <button type="button" id="btn-link-downloads" onclick="toggleWatchDownloadsFolder()"
+                        class="inline-flex items-center gap-1 bg-[#1A1A1A] hover:bg-black text-white font-bold px-2.5 py-1 rounded transition shrink-0">
+                        <i data-lucide="folder-search" class="w-3.5 h-3.5"></i>
+                        <span id="btn-link-downloads-label">Vincular Descargas</span>
+                    </button>
+                </div>
+
                 <!-- Botones alternativos: subir imagen QR o subir PDF de guía -->
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" onclick="document.getElementById('qr-image-upload').click()"
@@ -2314,6 +2327,10 @@
         let qrScanRafId = null;
         let qrBarcodeDetector = null;
         let qrDetectBusy = false;
+        let downloadsDirHandle = null;
+        let downloadsWatchTimer = null;
+        let downloadsWatchSinceMs = 0;
+        let downloadsSeenFiles = new Set();
 
         // Plantillas fotográficas RD-FO-DE-022 (corregidas tildes, erratas y duplicados)
         const PHOTO_REPORT_PAGES = [
@@ -7188,12 +7205,17 @@
 
             document.getElementById('qr-scanner-modal').classList.remove('hidden');
             setModalBodyLock();
+            updateDownloadsWatchUI();
+            if (downloadsDirHandle) {
+                startDownloadsPollingLoop();
+            }
             lucide.createIcons();
             startQrCamera();
         }
 
         function closeQrScannerModal() {
             stopQrCamera();
+            stopDownloadsPollingLoop();
             const modal = document.getElementById('qr-scanner-modal');
             if (modal) modal.classList.add('hidden');
             setModalBodyLock();
@@ -7436,6 +7458,11 @@
                     }
                     throw new Error('No se encontró N.º de Guía en la respuesta');
                 } catch (_) {
+                    // Registrar marca de tiempo antes de abrir SUNAT para detectar automáticamente el nuevo PDF en Descargas
+                    if (downloadsDirHandle) {
+                        downloadsWatchSinceMs = Date.now() - 2000;
+                        startDownloadsPollingLoop();
+                    }
                     // SUNAT bloquea la lectura silenciosa directa desde una página sin servidor intermedio
                     try {
                         const a = document.createElement('a');
@@ -7729,6 +7756,109 @@
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
+        }
+
+        function updateDownloadsWatchUI() {
+            const dot = document.getElementById('qr-watch-dot');
+            const lbl = document.getElementById('qr-watch-label');
+            const btnLbl = document.getElementById('btn-link-downloads-label');
+            if (!dot || !lbl || !btnLbl) return;
+            if (downloadsDirHandle) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0';
+                lbl.textContent = `Vigilando «${downloadsDirHandle.name}» (auto-OCR activo)`;
+                btnLbl.textContent = 'Desvincular';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-gray-400 shrink-0';
+                lbl.textContent = 'Auto-cargar PDF al descargar: desactivado';
+                btnLbl.textContent = 'Vincular Descargas';
+            }
+        }
+
+        async function toggleWatchDownloadsFolder() {
+            if (downloadsDirHandle) {
+                stopDownloadsPollingLoop();
+                downloadsDirHandle = null;
+                downloadsSeenFiles.clear();
+                updateDownloadsWatchUI();
+                showToast('Carpeta de Descargas desvinculada.', 'info');
+                return;
+            }
+            if (typeof window.showDirectoryPicker !== 'function') {
+                setQrStatus('Tu navegador no permite vigilar carpetas locales automáticamente (requiere Chrome o Edge en PC). Puedes arrastrar el PDF descargado o pegarlo con Ctrl+V.', 'warning');
+                return;
+            }
+            try {
+                const handle = await window.showDirectoryPicker({ mode: 'read' });
+                downloadsDirHandle = handle;
+                downloadsWatchSinceMs = Date.now() - 5000;
+                downloadsSeenFiles.clear();
+                // Registrar PDFs existentes para no volver a procesarlos
+                for await (const entry of handle.values()) {
+                    if (entry.kind === 'file' && /\.pdf$/i.test(entry.name)) {
+                        try {
+                            const f = await entry.getFile();
+                            if (f.lastModified < downloadsWatchSinceMs) {
+                                downloadsSeenFiles.add(`${entry.name}::${f.lastModified}`);
+                            }
+                        } catch (_) {}
+                    }
+                }
+                updateDownloadsWatchUI();
+                startDownloadsPollingLoop();
+                setQrStatus(`Carpeta «${handle.name}» vinculada. Apenas se descargue el PDF de SUNAT, se cargará y leerá con OCR automáticamente.`, 'success');
+                showToast(`Vigilando carpeta «${handle.name}».`, 'success');
+            } catch (_) {
+                // Usuario canceló la selección de carpeta
+            }
+        }
+
+        function stopDownloadsPollingLoop() {
+            if (downloadsWatchTimer) {
+                clearInterval(downloadsWatchTimer);
+                downloadsWatchTimer = null;
+            }
+        }
+
+        function startDownloadsPollingLoop() {
+            stopDownloadsPollingLoop();
+            if (!downloadsDirHandle) return;
+            downloadsWatchTimer = setInterval(checkDownloadsFolderForNewPdf, 1500);
+        }
+
+        async function checkDownloadsFolderForNewPdf() {
+            const modal = document.getElementById('qr-scanner-modal');
+            if (!downloadsDirHandle || !modal || modal.classList.contains('hidden')) return;
+            try {
+                const candidates = [];
+                for await (const entry of downloadsDirHandle.values()) {
+                    if (entry.kind !== 'file') continue;
+                    // Ignorar descargas incompletas (.crdownload / .part)
+                    if (!/\.pdf$/i.test(entry.name)) continue;
+                    const file = await entry.getFile();
+                    const sig = `${entry.name}::${file.lastModified}`;
+                    if (downloadsSeenFiles.has(sig)) continue;
+                    if (file.lastModified >= downloadsWatchSinceMs && file.size > 500) {
+                        candidates.push({ entry, file, sig });
+                    }
+                }
+                if (candidates.length === 0) return;
+                // Tomar el PDF más reciente
+                candidates.sort((a, b) => b.file.lastModified - a.file.lastModified);
+                const latest = candidates[0];
+                downloadsSeenFiles.add(latest.sig);
+
+                setQrStatus(`PDF recién descargado detectado: «${latest.file.name}». Leyendo y aplicando OCR automáticamente…`, 'info');
+                const buf = await latest.file.arrayBuffer();
+                await parseAndAttachGuiaPdf(buf, latest.file.name, false);
+
+                // Si se detectó automáticamente el N.º de Guía, sincronizarlo de inmediato al equipo/reporte
+                const guiaVal = (document.getElementById('qr-detected-guia')?.value || '').trim();
+                if (guiaVal) {
+                    applyScannedGuiaToEquipment();
+                }
+            } catch (_) {
+                // Silenciar errores momentáneos mientras el archivo termina de escribirse
+            }
         }
 
         function applyScannedGuiaToEquipment() {
