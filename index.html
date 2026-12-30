@@ -12,8 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Lucide Icons (versión fijada para estabilidad) -->
     <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-    <!-- Escáner QR en navegador y lectura de PDF de Guía SUNAT -->
-    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <!-- Lectura de PDF y OCR para Guía de Remisión -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
     <script>
@@ -1121,158 +1120,129 @@
         </div>
     </div>
 
-    <!-- ==================== MODAL: ESCÁNER QR Y GUÍA DE REMISIÓN SUNAT ==================== -->
-    <div id="qr-scanner-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[1px] p-3 sm:p-5" onclick="if(event.target===this) closeQrScannerModal()">
-        <div class="bg-white border border-rd-border rounded-xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <!-- ==================== MODAL: GUÍA DE REMISIÓN (CÁMARA + ENCUADRE + OCR) ==================== -->
+    <div id="guia-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-[1px] p-2 sm:p-5" onclick="if(event.target===this) closeGuiaModal()">
+        <div class="bg-white border border-rd-border rounded-xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
             <div class="bg-[#1A1A1A] text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 border-b-2 border-[#CC0000] shrink-0">
                 <div class="flex items-center gap-2 min-w-0">
-                    <i data-lucide="qr-code" class="w-5 h-5 text-[#CC0000] shrink-0"></i>
+                    <i data-lucide="file-text" class="w-5 h-5 text-[#CC0000] shrink-0"></i>
                     <div class="min-w-0">
-                        <h3 class="text-sm font-extrabold uppercase tracking-wide truncate">Escanear QR · Guía de Remisión</h3>
-                        <p id="qr-modal-subtitle" class="text-[11px] text-gray-300 truncate">—</p>
+                        <h3 class="text-sm font-extrabold uppercase tracking-wide truncate">Guía de remisión</h3>
+                        <p id="guia-modal-subtitle" class="text-[11px] text-gray-300 truncate">—</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeQrScannerModal()" aria-label="Cerrar escáner" class="text-gray-400 hover:text-white transition p-1 shrink-0">
+                <button type="button" onclick="closeGuiaModal()" aria-label="Cerrar" class="text-gray-400 hover:text-white transition p-1 shrink-0">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
-            <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1">
-                <!-- Cámara en vivo -->
-                <div class="relative rounded-lg overflow-hidden bg-[#111111] aspect-[4/3] max-h-[260px] flex items-center justify-center border border-gray-800">
-                    <video id="qr-video" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
-                    <canvas id="qr-scan-canvas" class="hidden"></canvas>
-                    <!-- Retícula de enfoque -->
-                    <div id="qr-reticle" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <div class="w-44 h-44 relative">
-                            <span class="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-[#CC0000] rounded-tl"></span>
-                            <span class="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-[#CC0000] rounded-tr"></span>
-                            <span class="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-[#CC0000] rounded-bl"></span>
-                            <span class="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-[#CC0000] rounded-br"></span>
+            <div class="p-3.5 sm:p-5 space-y-3 overflow-y-auto flex-1">
+                <!-- Vista de cámara con marco de encuadre A4 para la guía -->
+                <div id="guia-camera-stage" class="relative rounded-lg overflow-hidden bg-[#111111] aspect-[3/4] max-h-[360px] w-full flex items-center justify-center border border-gray-800">
+                    <video id="guia-video" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+                    <canvas id="guia-work-canvas" class="hidden"></canvas>
+
+                    <!-- Marco de encuadre tipo documento -->
+                    <div id="guia-frame-overlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+                        <div class="w-full h-full relative border border-white/40 rounded-sm shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]">
+                            <!-- Esquinas rojas RD Rental -->
+                            <span class="absolute -top-0.5 -left-0.5 w-7 h-7 border-t-4 border-l-4 border-[#CC0000] rounded-tl-sm"></span>
+                            <span class="absolute -top-0.5 -right-0.5 w-7 h-7 border-t-4 border-r-4 border-[#CC0000] rounded-tr-sm"></span>
+                            <span class="absolute -bottom-0.5 -left-0.5 w-7 h-7 border-b-4 border-l-4 border-[#CC0000] rounded-bl-sm"></span>
+                            <span class="absolute -bottom-0.5 -right-0.5 w-7 h-7 border-b-4 border-r-4 border-[#CC0000] rounded-br-sm"></span>
+                            <!-- Recuadro guía superior derecho (donde figura Nro. T003-00008461) -->
+                            <div class="absolute top-[3%] right-[3%] w-[45%] h-[18%] border-2 border-dashed border-amber-300/90 bg-amber-400/10 rounded-sm flex items-end justify-center pb-1">
+                                <span class="text-[9px] font-bold uppercase tracking-wide text-amber-200 bg-black/60 px-1.5 py-0.5 rounded">Nro. de Guía</span>
+                            </div>
                         </div>
                     </div>
-                    <!-- Estado cuando la cámara está detenida o no disponible -->
-                    <div id="qr-camera-placeholder" class="text-center px-5 py-6 text-gray-300 space-y-2">
+
+                    <!-- Vista previa encuadrada de la foto o página PDF subida -->
+                    <div id="guia-preview-wrap" class="hidden w-full h-full flex items-center justify-center bg-[#181818] p-2">
+                        <img id="guia-preview-img" src="" alt="Guía de remisión encuadrada" class="max-h-full max-w-full object-contain rounded shadow-md bg-white" />
+                    </div>
+
+                    <!-- Placeholder cuando la cámara no está activa -->
+                    <div id="guia-camera-placeholder" class="text-center px-5 py-6 text-gray-300 space-y-2.5">
                         <div class="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto">
                             <i data-lucide="camera" class="w-6 h-6 text-white"></i>
                         </div>
-                        <p id="qr-camera-msg" class="text-xs font-medium leading-relaxed">
-                            Inicie la cámara para escanear el QR de la Guía de Remisión SUNAT.
+                        <p id="guia-camera-msg" class="text-xs font-medium leading-relaxed">
+                            Abra la cámara para encuadrar y fotografiar la Guía de Remisión directamente.
                         </p>
-                        <button type="button" onclick="startQrCamera()"
-                            class="inline-flex items-center gap-1.5 bg-[#CC0000] hover:bg-red-700 text-white text-xs font-bold px-3.5 py-2 rounded-md transition">
+                        <button type="button" onclick="startGuiaCamera()"
+                            class="inline-flex items-center gap-1.5 bg-[#CC0000] hover:bg-red-700 text-white text-xs font-bold px-4 py-2 rounded-md transition">
                             <i data-lucide="video" class="w-3.5 h-3.5"></i>
-                            <span>Activar cámara</span>
+                            <span>Abrir cámara</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Auto-detección de PDF recién descargado (Chrome/Edge) -->
-                <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span id="qr-watch-dot" class="w-2 h-2 rounded-full bg-gray-400 shrink-0"></span>
-                        <span id="qr-watch-label" class="font-semibold text-slate-700 truncate">Auto-cargar PDF al descargar: desactivado</span>
-                    </div>
-                    <button type="button" id="btn-link-downloads" onclick="toggleWatchDownloadsFolder()"
-                        class="inline-flex items-center gap-1 bg-[#1A1A1A] hover:bg-black text-white font-bold px-2.5 py-1 rounded transition shrink-0">
-                        <i data-lucide="folder-search" class="w-3.5 h-3.5"></i>
-                        <span id="btn-link-downloads-label">Vincular Descargas</span>
-                    </button>
-                </div>
-
-                <!-- Botones alternativos: subir imagen QR o subir PDF de guía -->
+                <!-- Controles principales de captura / subida -->
                 <div class="grid grid-cols-2 gap-2">
-                    <button type="button" onclick="document.getElementById('qr-image-upload').click()"
-                        class="rd-btn rd-btn-outline w-full">
-                        <i data-lucide="image" class="w-3.5 h-3.5"></i>
-                        <span>Subir imagen QR</span>
+                    <button type="button" id="btn-guia-capture" onclick="captureGuiaPhotoFromCamera()"
+                        class="rd-btn rd-btn-primary w-full hidden">
+                        <i data-lucide="camera" class="w-4 h-4"></i>
+                        <span>Tomar foto</span>
                     </button>
-                    <button type="button" id="btn-qr-upload-pdf" onclick="document.getElementById('qr-pdf-upload').click()"
-                        class="rd-btn rd-btn-secondary w-full">
-                        <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
-                        <span>Subir PDF Guía</span>
+                    <button type="button" id="btn-guia-retake" onclick="retakeGuiaPhoto()"
+                        class="rd-btn rd-btn-secondary w-full hidden">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>Tomar otra foto</span>
+                    </button>
+                    <button type="button" id="btn-guia-upload" onclick="document.getElementById('guia-file-upload').click()"
+                        class="rd-btn rd-btn-outline w-full col-span-2">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>Subir foto o PDF de la guía</span>
                     </button>
                 </div>
-                <div id="qr-dropzone"
-                    ondragover="event.preventDefault(); this.classList.add('border-[#CC0000]', 'bg-red-50/70');"
-                    ondragleave="this.classList.remove('border-[#CC0000]', 'bg-red-50/70');"
-                    ondrop="handleQrModalDrop(event)"
-                    class="border-2 border-dashed border-gray-300 rounded-lg px-3 py-2 text-center text-[11px] font-medium text-gray-600 bg-gray-50/60 transition cursor-pointer"
-                    onclick="document.getElementById('qr-pdf-upload').click()">
-                    Arrastre el <strong>PDF de la Guía</strong>, una <strong>imagen del QR</strong> o una <strong>captura de la guía</strong> (también puede pegar con <strong>Ctrl+V</strong>)
-                </div>
-                <input type="file" id="qr-image-upload" accept="image/*" class="hidden" onchange="handleQrImageFile(event)" />
-                <input type="file" id="qr-pdf-upload" accept="application/pdf" class="hidden" onchange="handleGuiaPdfFile(event)" />
+                <input type="file" id="guia-file-upload" accept="image/*,application/pdf" class="hidden" onchange="handleGuiaFileSelected(event)" />
 
-                <!-- Estado / Resultado del escaneo -->
-                <div id="qr-status-box" class="hidden rounded-lg border px-3.5 py-2.5 text-xs space-y-1.5">
-                    <div class="flex items-start gap-2">
-                        <i id="qr-status-icon" data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
-                        <p id="qr-status-text" class="leading-snug font-medium flex-1"></p>
-                    </div>
-                    <div id="qr-sunat-link-wrap" class="hidden pt-1 flex flex-wrap items-center gap-2">
-                        <a id="qr-sunat-download-link" href="#" target="_blank" rel="noopener noreferrer"
-                            class="inline-flex items-center gap-1.5 bg-[#1A1A1A] hover:bg-black text-white text-[11px] font-bold px-3 py-1.5 rounded transition">
-                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                            <span>Abrir enlace SUNAT</span>
-                        </a>
-                        <button type="button" onclick="document.getElementById('qr-pdf-upload').click()"
-                            class="inline-flex items-center gap-1.5 bg-[#CC0000] hover:bg-red-700 text-white text-[11px] font-bold px-3 py-1.5 rounded transition">
-                            <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
-                            <span>Cargar PDF descargado</span>
-                        </button>
-                    </div>
+                <!-- Estado OCR -->
+                <div id="guia-status-box" class="hidden rounded-lg border px-3.5 py-2.5 text-xs flex items-start gap-2">
+                    <i id="guia-status-icon" data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                    <p id="guia-status-text" class="leading-snug font-medium flex-1"></p>
                 </div>
 
-                <!-- Guía detectada / editable -->
+                <!-- Resultado de N.º de Guía y archivo adjunto -->
                 <div class="bg-rd-surface border border-rd-border rounded-lg p-3 space-y-2.5">
                     <div>
-                        <label for="qr-detected-guia" class="block text-[11px] font-extrabold uppercase text-[#111111] mb-1">
-                            N.º de Guía detectado (se copiará al Reporte Fotográfico)
+                        <label for="guia-detected-number" class="block text-[11px] font-extrabold uppercase text-[#111111] mb-1">
+                            N.º de Guía (se copiará al Reporte Fotográfico)
                         </label>
-                        <input type="text" id="qr-detected-guia" placeholder="Ej. T001 - 00002971"
+                        <input type="text" id="guia-detected-number" placeholder="Ej. T003-00008461"
                             class="w-full min-h-[40px] bg-white border border-gray-300 rounded-md px-3 py-2 text-sm font-extrabold text-[#111111] tracking-wide focus:outline-none focus:ring-2 focus:ring-[#CC0000]" />
+                        <p class="text-[10px] text-gray-500 mt-1">
+                            Si el OCR no detecta el número, puedes escribirlo aquí o ingresarlo manualmente en el Reporte Fotográfico.
+                        </p>
                     </div>
 
-                    <div id="qr-attached-pdf-bar" class="hidden flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-xs text-emerald-950">
+                    <div id="guia-attached-bar" class="hidden flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-xs text-emerald-950">
                         <div class="flex items-center gap-2 min-w-0">
                             <i data-lucide="file-check-2" class="w-4 h-4 text-emerald-700 shrink-0"></i>
-                            <span id="qr-attached-pdf-name" class="font-bold truncate">guia.pdf</span>
+                            <span id="guia-attached-name" class="font-bold truncate">guia.jpg</span>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
-                            <button type="button" id="btn-run-pdf-ocr" onclick="runOcrOnAttachedPdf()"
+                            <button type="button" id="btn-guia-rerun-ocr" onclick="rerunGuiaOcr()"
                                 class="inline-flex items-center gap-1 bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold px-2 py-1 rounded transition">
                                 <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>
-                                <span>OCR</span>
+                                <span>Reintentar OCR</span>
                             </button>
-                            <button type="button" onclick="downloadAttachedGuiaPdf()"
+                            <button type="button" onclick="downloadAttachedGuiaFile()"
                                 class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline shrink-0">
                                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                                <span>Ver PDF</span>
+                                <span>Ver</span>
                             </button>
                         </div>
                     </div>
-
-                    <details class="text-[11px] text-gray-600">
-                        <summary class="cursor-pointer font-semibold hover:text-[#111111] select-none">Pegar enlace QR de SUNAT manualmente</summary>
-                        <div class="flex gap-1.5 mt-2">
-                            <input type="text" id="qr-manual-input" placeholder="https://e-factura.sunat.gob.pe/v1/contribuyente/gre/comprobantes/descargaqr?hashqr=..."
-                                class="flex-1 min-w-0 bg-white border border-gray-300 rounded px-2.5 py-1.5 text-xs text-[#111111] focus:outline-none focus:ring-1 focus:ring-[#111111]" />
-                            <button type="button" onclick="processManualQrInput()"
-                                class="rd-btn rd-btn-secondary shrink-0">
-                                <span>Procesar</span>
-                            </button>
-                        </div>
-                    </details>
                 </div>
             </div>
 
             <div class="bg-rd-surface border-t border-rd-border px-4 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0">
-                <button type="button" onclick="closeQrScannerModal()" class="rd-btn rd-btn-outline">Cerrar</button>
-                <button type="button" onclick="applyScannedGuiaToEquipment()"
-                    class="rd-btn rd-btn-primary">
+                <button type="button" onclick="closeGuiaModal()" class="rd-btn rd-btn-outline">Cerrar</button>
+                <button type="button" onclick="saveAndApplyGuia()" class="rd-btn rd-btn-primary">
                     <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                    <span>Aplicar al reporte</span>
+                    <span>Guardar guía</span>
                 </button>
             </div>
         </div>
@@ -1385,17 +1355,17 @@
                             <label for="pr-n-guia" class="block text-xs font-extrabold uppercase text-[#111111]">
                                 N.º de Guía
                             </label>
-                            <button type="button" onclick="openQrScannerFromPhotoReport()"
+                            <button type="button" onclick="openGuiaModalFromPhotoReport()"
                                 class="inline-flex items-center gap-1 text-[10px] font-bold text-[#CC0000] bg-red-50 hover:bg-red-100 border border-red-200 rounded px-2 py-0.5 transition">
-                                <i data-lucide="qr-code" class="w-3 h-3"></i>
-                                <span>Escanear QR</span>
+                                <i data-lucide="file-text" class="w-3 h-3"></i>
+                                <span>Guía de remisión</span>
                             </button>
                         </div>
                         <input
                             type="text"
                             id="pr-n-guia"
                             oninput="clearFieldError(this); photoReportIsDirty = true;"
-                            placeholder="Ej. T001 - 00002971"
+                            placeholder="Ej. T003-00008461"
                             class="w-full min-h-[42px] bg-white px-3 py-2 text-sm font-semibold text-[#111111] border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#CC0000] focus:border-[#CC0000] transition"
                         />
                     </div>
@@ -2322,15 +2292,8 @@
         let activeCopySourceEqId = null;
         let currentPdfDocTitle = 'RD Rental - Documento';
         let actaSeqCounter = 3379;
-        let qrScannerContext = { orderId: null, eqId: null, type: 'despacho', fromPhotoReport: false, url: '', pdfName: '', pdfData: '' };
-        let qrVideoStream = null;
-        let qrScanRafId = null;
-        let qrBarcodeDetector = null;
-        let qrDetectBusy = false;
-        let downloadsDirHandle = null;
-        let downloadsWatchTimer = null;
-        let downloadsWatchSinceMs = 0;
-        let downloadsSeenFiles = new Set();
+        let guiaModalContext = { orderId: null, eqId: null, type: 'despacho', fromPhotoReport: false, fileName: '', fileData: '', fileType: '' };
+        let guiaVideoStream = null;
 
         // Plantillas fotográficas RD-FO-DE-022 (corregidas tildes, erratas y duplicados)
         const PHOTO_REPORT_PAGES = [
@@ -2801,7 +2764,7 @@
         }
 
         function setModalBodyLock() {
-            const anyOpen = ['reset-demo-modal', 'pdf-preview-modal', 'unsaved-changes-modal', 'photo-lightbox-modal', 'sync-queue-modal', 'qr-scanner-modal']
+            const anyOpen = ['reset-demo-modal', 'pdf-preview-modal', 'unsaved-changes-modal', 'photo-lightbox-modal', 'sync-queue-modal', 'guia-modal']
                 .some(id => {
                     const el = document.getElementById(id);
                     return el && !el.classList.contains('hidden');
@@ -3774,10 +3737,10 @@
                                     class="w-4 h-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000] ${canSelect ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}" />
                             </td>`;
 
-                        const qrBtn = `<button type="button" onclick="openQrScannerModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'recepcion')"
-                            class="rd-btn rd-btn-outline" title="Escanear QR de Guía SUNAT">
-                            <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
-                            <span>Escanear QR</span>
+                        const qrBtn = `<button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'recepcion')"
+                            class="rd-btn rd-btn-outline" title="Tomar foto o subir Guía de remisión">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                            <span>Guía de remisión</span>
                         </button>`;
                         const photoBtn = `${qrBtn}<button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'recepcion')"
                             class="rd-btn ${hasPhoto ? 'rd-btn-outline' : 'rd-btn-secondary'}">
@@ -3836,7 +3799,7 @@
                         actionBtn = `<div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                             <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Editar acta</span></button>
                             <button type="button" onclick="openPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span>PDF acta</span></button>
-                            <button type="button" onclick="openQrScannerModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline" title="Escanear QR de Guía SUNAT"><i data-lucide="qr-code" class="w-3.5 h-3.5"></i><span>Escanear QR</span></button>
+                            <button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline" title="Tomar foto o subir Guía de remisión"><i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>Guía de remisión</span></button>
                             <button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline"><i data-lucide="camera" class="w-3.5 h-3.5"></i><span>${hasPhoto ? 'Editar reporte' : 'Crear reporte'}</span></button>
                             ${hasPhoto ? `<button type="button" onclick="openPhotoReportPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-secondary"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span>PDF reporte</span></button>` : ''}
                         </div>`;
@@ -3869,10 +3832,10 @@
                             ${photoMiniTag}
                         </div>`;
 
-                        const qrBtn = `<button type="button" onclick="openQrScannerModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'despacho')"
-                            class="rd-btn rd-btn-outline" title="Escanear QR de Guía SUNAT">
-                            <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
-                            <span>Escanear QR</span>
+                        const qrBtn = `<button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'despacho')"
+                            class="rd-btn rd-btn-outline" title="Tomar foto o subir Guía de remisión">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                            <span>Guía de remisión</span>
                         </button>`;
                         const photoBtn = `${qrBtn}<button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'despacho')"
                             class="rd-btn ${hasPhoto ? 'rd-btn-outline' : 'rd-btn-secondary'}">
@@ -3987,9 +3950,9 @@
                                             <span>${hasPhoto ? 'Editar fotos' : 'Fotos'}</span>
                                         </button>
                                     </div>
-                                    <button type="button" onclick="openQrScannerModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline w-full">
-                                        <i data-lucide="qr-code" class="w-4 h-4"></i>
-                                        <span>Escanear QR (Guía)</span>
+                                    <button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline w-full">
+                                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                                        <span>Guía de remisión</span>
                                     </button>
                                     ${pdfButtonsMobile}
                                 </div>
@@ -7053,7 +7016,7 @@
                 closeUnsavedModal();
                 closePhotoLightbox();
                 closeSyncQueueModal();
-                closeQrScannerModal();
+                closeGuiaModal();
                 return;
             }
             // Atajos de teclado en Paso 2 (escritorio)
@@ -7076,7 +7039,7 @@
         });
 
 
-        // ==================== ESCÁNER QR Y LECTURA DE GUÍA SUNAT ====================
+        // ==================== GUÍA DE REMISIÓN (CÁMARA + ENCUADRE + OCR) ====================
         function normalizeOcrDigits(str) {
             return String(str || '').toUpperCase()
                 .replace(/O/g, '0')
@@ -7087,96 +7050,112 @@
         function extractGuiaNumberFromText(text) {
             const raw = String(text || '').replace(/[–—−]/g, '-');
             if (!raw) return '';
-            // Prioridad 1: patrón explícito cercano a N° / Nº / N.° (ej. "N° T001 - 00002971")
-            const explicit = raw.match(/N\s*[°ºo.]?\s*([TEV]\s*[A-Z0-9]{3})\s*[-:]\s*([0-9OIL\s]{1,12})/i);
+            // Prioridad 1: patrón explícito "Nro. T003-00008461", "N° T001 - 00002971", "Nº ..."
+            const explicit = raw.match(/N(?:ro|°|º|o)?\.?\s*([TEV]\s*[A-Z0-9]{3})\s*[-:]\s*([0-9OIL\s]{1,12})/i);
             if (explicit) {
-                const serie = explicit[1].replace(/\s+/g, '').toUpperCase().replace(/^T([O0-9]{3})$/, (_, d) => 'T' + d.replace(/O/g, '0'));
+                const serie = explicit[1].replace(/\s+/g, '').toUpperCase().replace(/^([TEV])([O0-9]{3})$/, (_, p, d) => p + d.replace(/O/g, '0'));
                 const corr = normalizeOcrDigits(explicit[2]);
                 if (/^\d{1,8}$/.test(corr)) {
-                    return `${serie} - ${corr.padStart(8, '0')}`;
+                    return `${serie}-${corr.padStart(8, '0')}`;
                 }
             }
-            // Prioridad 2: cualquier serie GRE SUNAT (T001, EG07, V001, etc.) con tolerancia OCR
+            // Prioridad 2: cualquier serie GRE SUNAT (T003-00008461, T001 - 00002971, EG07-..., V001-...)
             const generic = raw.match(/([TEV][A-Z0-9]{3})\s*-\s*([0-9OIL]{1,8})/i);
             if (generic) {
-                const serie = generic[1].toUpperCase().replace(/^T([O0-9]{3})$/, (_, d) => 'T' + d.replace(/O/g, '0'));
+                const serie = generic[1].toUpperCase().replace(/^([TEV])([O0-9]{3})$/, (_, p, d) => p + d.replace(/O/g, '0'));
                 const corr = normalizeOcrDigits(generic[2]);
                 if (/^\d{1,8}$/.test(corr)) {
-                    return `${serie} - ${corr.padStart(8, '0')}`;
+                    return `${serie}-${corr.padStart(8, '0')}`;
                 }
             }
-            // Prioridad 3: formato compacto (ej. T00100002971)
+            // Prioridad 3: formato compacto (ej. T00300008461)
             const compact = raw.match(/(T\d{3}|EG\d{2}|V\d{3})(\d{8})/i);
             if (compact) {
-                return `${compact[1].toUpperCase()} - ${compact[2]}`;
+                return `${compact[1].toUpperCase()}-${compact[2]}`;
             }
             return '';
         }
 
-        function isSunatGreQrUrl(value) {
-            const s = String(value || '').trim();
-            return /^https?:\/\/e-factura\.sunat\.gob\.pe\/.*descargaqr/i.test(s) || /hashqr=/i.test(s);
-        }
-
-        function setQrStatus(message, tone = 'info', sunatUrl = '') {
-            const box = document.getElementById('qr-status-box');
-            const textEl = document.getElementById('qr-status-text');
-            const iconEl = document.getElementById('qr-status-icon');
-            const linkWrap = document.getElementById('qr-sunat-link-wrap');
-            const linkEl = document.getElementById('qr-sunat-download-link');
+        function setGuiaStatus(message, tone = 'info') {
+            const box = document.getElementById('guia-status-box');
+            const textEl = document.getElementById('guia-status-text');
+            const iconEl = document.getElementById('guia-status-icon');
             if (!box || !textEl || !iconEl) return;
 
             box.classList.remove('hidden');
             textEl.textContent = message;
 
             if (tone === 'success') {
-                box.className = 'rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-950 px-3.5 py-2.5 text-xs space-y-1.5';
+                box.className = 'rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-950 px-3.5 py-2.5 text-xs flex items-start gap-2';
                 iconEl.setAttribute('data-lucide', 'check-circle-2');
                 iconEl.className = 'w-4 h-4 text-emerald-700 shrink-0 mt-0.5';
             } else if (tone === 'warning') {
-                box.className = 'rounded-lg border border-amber-200 bg-amber-50 text-amber-950 px-3.5 py-2.5 text-xs space-y-1.5';
+                box.className = 'rounded-lg border border-amber-200 bg-amber-50 text-amber-950 px-3.5 py-2.5 text-xs flex items-start gap-2';
                 iconEl.setAttribute('data-lucide', 'alert-triangle');
                 iconEl.className = 'w-4 h-4 text-amber-700 shrink-0 mt-0.5';
             } else if (tone === 'error') {
-                box.className = 'rounded-lg border border-red-200 bg-red-50 text-red-950 px-3.5 py-2.5 text-xs space-y-1.5';
+                box.className = 'rounded-lg border border-red-200 bg-red-50 text-red-950 px-3.5 py-2.5 text-xs flex items-start gap-2';
                 iconEl.setAttribute('data-lucide', 'alert-circle');
                 iconEl.className = 'w-4 h-4 text-[#CC0000] shrink-0 mt-0.5';
             } else {
-                box.className = 'rounded-lg border border-slate-200 bg-slate-50 text-slate-900 px-3.5 py-2.5 text-xs space-y-1.5';
+                box.className = 'rounded-lg border border-slate-200 bg-slate-50 text-slate-900 px-3.5 py-2.5 text-xs flex items-start gap-2';
                 iconEl.setAttribute('data-lucide', 'info');
                 iconEl.className = 'w-4 h-4 text-slate-700 shrink-0 mt-0.5';
-            }
-
-            if (linkWrap && linkEl) {
-                if (sunatUrl) {
-                    linkEl.href = sunatUrl;
-                    linkWrap.classList.remove('hidden');
-                } else {
-                    linkWrap.classList.add('hidden');
-                }
             }
             lucide.createIcons();
         }
 
-        function updateQrAttachedPdfBar() {
-            const bar = document.getElementById('qr-attached-pdf-bar');
-            const nameEl = document.getElementById('qr-attached-pdf-name');
+        function updateGuiaAttachedBar() {
+            const bar = document.getElementById('guia-attached-bar');
+            const nameEl = document.getElementById('guia-attached-name');
             if (!bar || !nameEl) return;
-            if (qrScannerContext.pdfData) {
-                nameEl.textContent = qrScannerContext.pdfName || 'Guia_SUNAT.pdf';
+            if (guiaModalContext.fileData) {
+                nameEl.textContent = guiaModalContext.fileName || 'guia_remision.jpg';
                 bar.classList.remove('hidden');
             } else {
                 bar.classList.add('hidden');
             }
         }
 
-        function openQrScannerFromPhotoReport() {
-            const { orderId, eqId, type } = activePhotoContext;
-            if (!orderId || !eqId) return;
-            openQrScannerModal(orderId, eqId, type, true);
+        function updateGuiaActionButtons(mode) {
+            const btnCapture = document.getElementById('btn-guia-capture');
+            const btnRetake = document.getElementById('btn-guia-retake');
+            const btnUpload = document.getElementById('btn-guia-upload');
+            if (!btnCapture || !btnRetake || !btnUpload) return;
+
+            if (mode === 'camera') {
+                btnCapture.classList.remove('hidden');
+                btnRetake.classList.add('hidden');
+                btnUpload.classList.remove('col-span-2');
+            } else if (mode === 'preview') {
+                btnCapture.classList.add('hidden');
+                btnRetake.classList.remove('hidden');
+                btnUpload.classList.remove('col-span-2');
+            } else {
+                btnCapture.classList.add('hidden');
+                btnRetake.classList.add('hidden');
+                btnUpload.classList.add('col-span-2');
+            }
         }
 
-        function openQrScannerModal(orderId, eqId, type = 'despacho', fromPhotoReport = false) {
+        function showGuiaPreview(imgDataUrl) {
+            stopGuiaCamera();
+            const wrap = document.getElementById('guia-preview-wrap');
+            const img = document.getElementById('guia-preview-img');
+            const placeholder = document.getElementById('guia-camera-placeholder');
+            if (img) img.src = imgDataUrl;
+            if (wrap) wrap.classList.remove('hidden');
+            if (placeholder) placeholder.classList.add('hidden');
+            updateGuiaActionButtons('preview');
+        }
+
+        function openGuiaModalFromPhotoReport() {
+            const { orderId, eqId, type } = activePhotoContext;
+            if (!orderId || !eqId) return;
+            openGuiaModal(orderId, eqId, type, true);
+        }
+
+        function openGuiaModal(orderId, eqId, type = 'despacho', fromPhotoReport = false) {
             const ord = ORDERS_LIST.find(o => o.id === orderId) || getActiveOrder();
             const eq = (EQUIPMENT_BY_ORDER[ord.id] || []).find(e => e.id === eqId);
             if (!eq) return;
@@ -7184,386 +7163,150 @@
             const existingGuia = fromPhotoReport
                 ? ((document.getElementById('pr-n-guia')?.value || '').trim() || getEquipmentGuiaNumber(eq, type))
                 : getEquipmentGuiaNumber(eq, type);
-            const existingPdf = getEquipmentGuiaPdf(eq, type);
+            const existingFile = getEquipmentGuiaPdf(eq, type);
+            const isImg = existingFile?.data && existingFile.data.startsWith('data:image/');
 
-            qrScannerContext = {
+            guiaModalContext = {
                 orderId: ord.id,
                 eqId: eq.id,
                 type,
                 fromPhotoReport,
-                url: (type === 'recepcion' ? eq.receptionGuiaUrl : eq.dispatchGuiaUrl) || '',
-                pdfName: existingPdf?.name || '',
-                pdfData: existingPdf?.data || ''
+                fileName: existingFile?.name || '',
+                fileData: existingFile?.data || '',
+                fileType: isImg ? 'image' : (existingFile?.data ? 'pdf' : '')
             };
 
-            document.getElementById('qr-modal-subtitle').textContent = `${eq.code} · ${type === 'recepcion' ? 'Recepción' : 'Despacho'} · ${ord.id}`;
-            document.getElementById('qr-detected-guia').value = existingGuia || '';
-            document.getElementById('qr-manual-input').value = '';
-            const statusBox = document.getElementById('qr-status-box');
+            document.getElementById('guia-modal-subtitle').textContent = `${eq.code} · ${type === 'recepcion' ? 'Recepción' : 'Despacho'} · ${ord.id}`;
+            document.getElementById('guia-detected-number').value = existingGuia || '';
+            const statusBox = document.getElementById('guia-status-box');
             if (statusBox) statusBox.classList.add('hidden');
-            updateQrAttachedPdfBar();
+            updateGuiaAttachedBar();
 
-            document.getElementById('qr-scanner-modal').classList.remove('hidden');
+            document.getElementById('guia-modal').classList.remove('hidden');
             setModalBodyLock();
-            updateDownloadsWatchUI();
-            if (downloadsDirHandle) {
-                startDownloadsPollingLoop();
+
+            if (isImg) {
+                showGuiaPreview(existingFile.data);
+            } else {
+                const wrap = document.getElementById('guia-preview-wrap');
+                if (wrap) wrap.classList.add('hidden');
+                startGuiaCamera();
             }
             lucide.createIcons();
-            startQrCamera();
         }
 
-        function closeQrScannerModal() {
-            stopQrCamera();
-            stopDownloadsPollingLoop();
-            const modal = document.getElementById('qr-scanner-modal');
+        function closeGuiaModal() {
+            stopGuiaCamera();
+            const modal = document.getElementById('guia-modal');
             if (modal) modal.classList.add('hidden');
             setModalBodyLock();
         }
 
-        function stopQrCamera() {
-            if (qrScanRafId) {
-                cancelAnimationFrame(qrScanRafId);
-                qrScanRafId = null;
+        function stopGuiaCamera() {
+            if (guiaVideoStream) {
+                guiaVideoStream.getTracks().forEach(t => t.stop());
+                guiaVideoStream = null;
             }
-            if (qrVideoStream) {
-                qrVideoStream.getTracks().forEach(t => t.stop());
-                qrVideoStream = null;
-            }
-            const video = document.getElementById('qr-video');
-            const reticle = document.getElementById('qr-reticle');
-            const placeholder = document.getElementById('qr-camera-placeholder');
+            const video = document.getElementById('guia-video');
+            const overlay = document.getElementById('guia-frame-overlay');
             if (video) {
                 video.srcObject = null;
                 video.classList.add('hidden');
             }
-            if (reticle) reticle.classList.add('hidden');
-            if (placeholder) placeholder.classList.remove('hidden');
+            if (overlay) overlay.classList.add('hidden');
         }
 
-        async function startQrCamera() {
-            stopQrCamera();
-            const video = document.getElementById('qr-video');
-            const reticle = document.getElementById('qr-reticle');
-            const placeholder = document.getElementById('qr-camera-placeholder');
-            const msgEl = document.getElementById('qr-camera-msg');
+        async function startGuiaCamera() {
+            stopGuiaCamera();
+            const video = document.getElementById('guia-video');
+            const overlay = document.getElementById('guia-frame-overlay');
+            const previewWrap = document.getElementById('guia-preview-wrap');
+            const placeholder = document.getElementById('guia-camera-placeholder');
+            const msgEl = document.getElementById('guia-camera-msg');
+
+            if (previewWrap) previewWrap.classList.add('hidden');
+            updateGuiaActionButtons('idle');
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                if (msgEl) msgEl.textContent = 'Cámara no disponible en este navegador. Suba una imagen del QR o el PDF de la guía.';
+                if (placeholder) placeholder.classList.remove('hidden');
+                if (msgEl) msgEl.textContent = 'Cámara no disponible en este navegador. Use «Subir foto o PDF de la guía».';
                 return;
             }
 
             try {
-                qrVideoStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
+                guiaVideoStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
                     audio: false
                 });
-                video.srcObject = qrVideoStream;
+                video.srcObject = guiaVideoStream;
                 await video.play();
                 video.classList.remove('hidden');
-                reticle.classList.remove('hidden');
-                placeholder.classList.add('hidden');
-                qrScanFrameLoop();
+                overlay.classList.remove('hidden');
+                if (placeholder) placeholder.classList.add('hidden');
+                updateGuiaActionButtons('camera');
             } catch (_) {
-                if (msgEl) msgEl.textContent = 'No se pudo acceder a la cámara. Permita el acceso o use «Subir imagen QR» / «Subir PDF Guía».';
+                if (placeholder) placeholder.classList.remove('hidden');
+                if (msgEl) msgEl.textContent = 'No se pudo acceder a la cámara. Permita el acceso o pulse «Subir foto o PDF de la guía».';
             }
         }
 
-        function decodeImageDataWithJsQr(canvas, ctx, w, h) {
-            if (typeof window.jsQR !== 'function') return null;
-            const imgData = ctx.getImageData(0, 0, w, h);
-            let code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
-            if (code && code.data) return code.data;
-
-            // Segundo intento con mayor contraste (útil para QR densos o con poco contraste como SUNAT)
-            const data = imgData.data;
-            const boosted = new Uint8ClampedArray(data.length);
-            for (let i = 0; i < data.length; i += 4) {
-                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-                const v = lum < 145 ? 0 : 255;
-                boosted[i] = v;
-                boosted[i + 1] = v;
-                boosted[i + 2] = v;
-                boosted[i + 3] = 255;
-            }
-            code = window.jsQR(boosted, w, h, { inversionAttempts: 'attemptBoth' });
-            return (code && code.data) ? code.data : null;
+        function retakeGuiaPhoto() {
+            startGuiaCamera();
         }
 
-        function qrScanFrameLoop() {
-            const video = document.getElementById('qr-video');
-            const canvas = document.getElementById('qr-scan-canvas');
-            if (!video || !canvas || !qrVideoStream) return;
+        async function captureGuiaPhotoFromCamera() {
+            const video = document.getElementById('guia-video');
+            const canvas = document.getElementById('guia-work-canvas');
+            if (!video || !canvas || !guiaVideoStream) return;
 
-            if (video.readyState === video.HAVE_ENOUGH_DATA && !qrDetectBusy) {
-                const vw = video.videoWidth;
-                const vh = video.videoHeight;
-                if (vw > 0 && vh > 0) {
-                    // Intentar primero con BarcodeDetector nativo (más rápido y preciso en Android/Chrome)
-                    if (!qrBarcodeDetector && 'BarcodeDetector' in window) {
-                        try {
-                            qrBarcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
-                        } catch (_) {
-                            qrBarcodeDetector = false;
-                        }
-                    }
-                    if (qrBarcodeDetector) {
-                        qrDetectBusy = true;
-                        qrBarcodeDetector.detect(video).then(results => {
-                            if (results && results.length > 0 && results[0].rawValue) {
-                                stopQrCamera();
-                                handleDecodedQrValue(results[0].rawValue);
-                            }
-                        }).catch(() => {
-                            qrBarcodeDetector = false;
-                        }).finally(() => {
-                            qrDetectBusy = false;
-                        });
-                    } else if (typeof window.jsQR === 'function') {
-                        // Escalar frame manteniendo buena nitidez para QR densos de SUNAT
-                        const scale = Math.min(1, 960 / Math.max(vw, vh));
-                        const w = Math.max(1, Math.round(vw * scale));
-                        const h = Math.max(1, Math.round(vh * scale));
-                        canvas.width = w;
-                        canvas.height = h;
-                        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                        ctx.drawImage(video, 0, 0, w, h);
-                        const decoded = decodeImageDataWithJsQr(canvas, ctx, w, h);
-                        if (decoded) {
-                            stopQrCamera();
-                            handleDecodedQrValue(decoded);
-                            return;
-                        }
-                    }
-                }
-            }
-            qrScanRafId = requestAnimationFrame(qrScanFrameLoop);
-        }
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            if (!vw || !vh) return;
 
-        async function decodeQrFromImageFile(file) {
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async () => {
-                const img = new Image();
-                img.onload = async () => {
-                    // Intentar con BarcodeDetector nativo primero
-                    if ('BarcodeDetector' in window) {
-                        try {
-                            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-                            const results = await detector.detect(img);
-                            if (results && results.length > 0 && results[0].rawValue) {
-                                stopQrCamera();
-                                handleDecodedQrValue(results[0].rawValue);
-                                return;
-                            }
-                        } catch (_) {}
-                    }
+            // Encuadrar exactamente al rectángulo visible del visor (respecto a object-cover y p-4)
+            const stage = document.getElementById('guia-camera-stage');
+            const stageRect = stage.getBoundingClientRect();
+            const stageAspect = stageRect.width / Math.max(1, stageRect.height);
+            const videoAspect = vw / vh;
 
-                    if (typeof window.jsQR !== 'function') {
-                        setQrStatus('No se cargó la librería de lectura QR. Verifique su conexión a internet.', 'error');
-                        return;
-                    }
-
-                    const canvas = document.getElementById('qr-scan-canvas');
-                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-                    // Probar en varias escalas (útil para capturas pequeñas de QR)
-                    const maxDim = Math.max(img.width, img.height);
-                    const scales = maxDim < 400 ? [2.5, 1.5, 1] : [1, Math.min(1, 1280 / maxDim)];
-                    for (const sc of scales) {
-                        const w = Math.max(1, Math.round(img.width * sc));
-                        const h = Math.max(1, Math.round(img.height * sc));
-                        canvas.width = w;
-                        canvas.height = h;
-                        ctx.imageSmoothingEnabled = false;
-                        ctx.fillStyle = '#FFFFFF';
-                        ctx.fillRect(0, 0, w, h);
-                        ctx.drawImage(img, 0, 0, w, h);
-                        const decoded = decodeImageDataWithJsQr(canvas, ctx, w, h);
-                        if (decoded) {
-                            stopQrCamera();
-                            handleDecodedQrValue(decoded);
-                            return;
-                        }
-                    }
-
-                    // Si no es un QR, aplicar OCR a la imagen por si es una captura/foto de la guía
-                    await runOcrOnImageElement(img);
-                };
-                img.src = reader.result;
-            };
-            reader.readAsDataURL(file);
-        }
-
-        async function handleQrImageFile(event) {
-            const file = event.target.files && event.target.files[0];
-            event.target.value = '';
-            if (!file) return;
-            await decodeQrFromImageFile(file);
-        }
-
-        async function handleQrModalDrop(event) {
-            event.preventDefault();
-            const dz = document.getElementById('qr-dropzone');
-            if (dz) dz.classList.remove('border-[#CC0000]', 'bg-red-50/70');
-            const file = event.dataTransfer?.files?.[0];
-            if (!file) return;
-            if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-                const buf = await file.arrayBuffer();
-                await parseAndAttachGuiaPdf(buf, file.name, false);
-            } else if (file.type.startsWith('image/')) {
-                await decodeQrFromImageFile(file);
+            let visX = 0, visY = 0, visW = vw, visH = vh;
+            if (videoAspect > stageAspect) {
+                visW = vh * stageAspect;
+                visX = (vw - visW) / 2;
             } else {
-                setQrStatus('Formato no compatible. Suelte un archivo PDF de guía o una imagen del código QR.', 'warning');
-            }
-        }
-
-        function processManualQrInput() {
-            const val = (document.getElementById('qr-manual-input')?.value || '').trim();
-            if (!val) {
-                showToast('Pegue el enlace QR de SUNAT o ingrese el N.º de Guía.', 'info');
-                return;
-            }
-            handleDecodedQrValue(val);
-        }
-
-        async function handleDecodedQrValue(rawValue) {
-            const val = String(rawValue || '').trim();
-            if (!val) return;
-
-            if (isSunatGreQrUrl(val)) {
-                qrScannerContext.url = val;
-                setQrStatus('QR de SUNAT detectado. Intentando descargar el documento automáticamente…', 'info', val);
-
-                try {
-                    const resp = await fetch(val, { method: 'GET' });
-                    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                    const blob = await resp.blob();
-                    const arrayBuf = await blob.arrayBuffer();
-                    const isPdf = blob.type.includes('pdf') || new Uint8Array(arrayBuf.slice(0, 4)).toString() === '37,80,68,70';
-                    if (isPdf) {
-                        const fileName = `Guia_SUNAT_${Date.now()}.pdf`;
-                        await parseAndAttachGuiaPdf(arrayBuf, fileName, true);
-                        return;
-                    }
-
-                    // Si no es PDF, intentar extraer el N.º de Guía leyendo el texto del documento web
-                    const docText = new TextDecoder('utf-8').decode(arrayBuf).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-                    const guiaFromHtml = extractGuiaNumberFromText(docText);
-                    if (guiaFromHtml) {
-                        document.getElementById('qr-detected-guia').value = guiaFromHtml;
-                        setQrStatus(`No se descargó un PDF, pero se leyó el documento web y se extrajo el N.º de Guía: ${guiaFromHtml}.`, 'success', val);
-                        showToast(`N.º de Guía detectado: ${guiaFromHtml}`, 'success');
-                        return;
-                    }
-                    throw new Error('No se encontró N.º de Guía en la respuesta');
-                } catch (_) {
-                    // Registrar marca de tiempo antes de abrir SUNAT para detectar automáticamente el nuevo PDF en Descargas
-                    if (downloadsDirHandle) {
-                        downloadsWatchSinceMs = Date.now() - 2000;
-                        startDownloadsPollingLoop();
-                    }
-                    // SUNAT bloquea la lectura silenciosa directa desde una página sin servidor intermedio
-                    try {
-                        const a = document.createElement('a');
-                        a.href = val;
-                        a.target = '_blank';
-                        a.rel = 'noopener noreferrer';
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                    } catch (__) {}
-                    setQrStatus('Se abrió el enlace de SUNAT en otra pestaña. Desde una página sin servidor no es posible leer ese sitio en segundo plano: si se descargó el PDF, cárguelo abajo; si solo lo ves en pantalla, toma una captura y pégala aquí con Ctrl+V para extraer el N.º de Guía por OCR.', 'warning', val);
-                    return;
-                }
+                visH = vw / stageAspect;
+                visY = (vh - visH) / 2;
             }
 
-            const directGuia = extractGuiaNumberFromText(val);
-            if (directGuia) {
-                document.getElementById('qr-detected-guia').value = directGuia;
-                setQrStatus(`N.º de Guía detectado: ${directGuia}. Pulse «Aplicar al reporte» para guardarlo.`, 'success');
-                return;
-            }
+            // Recorte interior que coincide con el marco rojo (aprox. 5% margen)
+            const padX = visW * 0.05;
+            const padY = visH * 0.04;
+            const sx = Math.max(0, visX + padX);
+            const sy = Math.max(0, visY + padY);
+            const sw = Math.min(vw - sx, visW - padX * 2);
+            const sh = Math.min(vh - sy, visH - padY * 2);
 
-            setQrStatus(`Código leído: ${val.slice(0, 120)}${val.length > 120 ? '…' : ''}. No coincide con una guía SUNAT; puede escribir el N.º de Guía o subir el PDF.`, 'warning');
-        }
+            const maxOut = 1600;
+            const scale = Math.min(1, maxOut / Math.max(sw, sh));
+            canvas.width = Math.max(1, Math.round(sw * scale));
+            canvas.height = Math.max(1, Math.round(sh * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
-        async function handleGuiaPdfFile(event) {
-            const file = event.target.files && event.target.files[0];
-            event.target.value = '';
-            if (!file) return;
-            try {
-                const buf = await file.arrayBuffer();
-                await parseAndAttachGuiaPdf(buf, file.name, false);
-            } catch (_) {
-                setQrStatus('No se pudo leer el archivo PDF seleccionado.', 'error');
-            }
-        }
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+            const eqCode = guiaModalContext.eqId || 'equipo';
+            guiaModalContext.fileName = `Guia_${eqCode}_${Date.now()}.jpg`;
+            guiaModalContext.fileData = dataUrl;
+            guiaModalContext.fileType = 'image';
+            updateGuiaAttachedBar();
+            showGuiaPreview(dataUrl);
 
-        function arrayBufferToBase64(buffer) {
-            const bytes = new Uint8Array(buffer);
-            let binary = '';
-            const chunk = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunk) {
-                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-            }
-            return btoa(binary);
-        }
-
-        async function parseAndAttachGuiaPdf(arrayBuffer, fileName, triggerDownload) {
-            // Guardar PDF en memoria (máx 3.5 MB para no saturar almacenamiento)
-            if (arrayBuffer.byteLength <= 3.5 * 1024 * 1024) {
-                const b64 = arrayBufferToBase64(arrayBuffer);
-                qrScannerContext.pdfName = fileName;
-                qrScannerContext.pdfData = `data:application/pdf;base64,${b64}`;
-                updateQrAttachedPdfBar();
-            }
-
-            if (triggerDownload) {
-                try {
-                    const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
-                    const dlUrl = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = dlUrl;
-                    a.download = fileName;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
-                } catch (_) {}
-            }
-
-            if (typeof window.pdfjsLib === 'undefined') {
-                setQrStatus('PDF adjuntado, pero no se pudo cargar el lector de PDF. Ingrese el N.º de Guía manualmente.', 'warning');
-                return;
-            }
-
-            try {
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-                const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                let fullText = '';
-                const maxPages = Math.min(pdf.numPages, 3);
-                for (let p = 1; p <= maxPages; p++) {
-                    const page = await pdf.getPage(p);
-                    const tc = await page.getTextContent();
-                    fullText += ' ' + tc.items.map(it => it.str || '').join(' ');
-                }
-
-                // Normalizar espacios y saltos de línea del texto extraído del PDF
-                const normalized = fullText.replace(/\s+/g, ' ');
-                const guia = extractGuiaNumberFromText(normalized);
-                if (guia) {
-                    document.getElementById('qr-detected-guia').value = guia;
-                    setQrStatus(`Guía identificada automáticamente: ${guia}. El PDF quedó adjunto; pulse «Aplicar al reporte» para copiarlo.`, 'success');
-                    showToast(`N.º de Guía detectado: ${guia}`, 'success');
-                    return;
-                }
-
-                // Si no se encontró texto seleccionable o el patrón falló, ejecutar OCR automático en la página 1
-                await runOcrOnPdfDocument(pdf);
-            } catch (_) {
-                setQrStatus('No se pudo procesar el PDF automáticamente. Ingrese el N.º de Guía manualmente.', 'warning');
-            }
+            // Ejecutar OCR automáticamente sobre la foto recién tomada
+            await runOcrOnGuiaCanvas(canvas);
         }
 
         function renderCanvasContrastForOcr(srcCanvas, sx, sy, sw, sh) {
@@ -7578,7 +7321,7 @@
             const d = imgData.data;
             for (let i = 0; i < d.length; i += 4) {
                 const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                const v = lum < 170 ? 0 : 255;
+                const v = lum < 168 ? 0 : 255;
                 d[i] = v;
                 d[i + 1] = v;
                 d[i + 2] = v;
@@ -7587,110 +7330,38 @@
             return out;
         }
 
-        async function runOcrOnPdfDocument(pdf) {
+        async function runOcrOnGuiaCanvas(fullCanvas) {
             if (typeof window.Tesseract === 'undefined') {
-                setQrStatus('El PDF se adjuntó, pero no se cargó el motor OCR (Tesseract.js). Ingrese el N.º de Guía manualmente.', 'warning');
+                setGuiaStatus('Guía subida correctamente, pero no se cargó el motor OCR. Ingrese el N.º de Guía manualmente.', 'warning');
                 return;
             }
-
-            setQrStatus('Aplicando OCR al PDF para detectar el N.º de Guía…', 'info');
+            setGuiaStatus('Analizando la guía con OCR para detectar el N.º de Guía…', 'info');
             try {
-                const page = await pdf.getPage(1);
-                const viewport = page.getViewport({ scale: 2.2 });
-                const fullCanvas = document.createElement('canvas');
-                fullCanvas.width = viewport.width;
-                fullCanvas.height = viewport.height;
-                const fullCtx = fullCanvas.getContext('2d');
-                fullCtx.fillStyle = '#FFFFFF';
-                fullCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
-                await page.render({ canvasContext: fullCtx, viewport }).promise;
-
-                // Paso 1: OCR rápido sobre el recuadro superior derecho (formato oficial SUNAT GRE)
+                // Paso 1: OCR rápido sobre el recuadro superior derecho oficial de RD Rental (ej. Nro. T003-00008461)
                 const headerCrop = renderCanvasContrastForOcr(
                     fullCanvas,
-                    fullCanvas.width * 0.52,
-                    0,
                     fullCanvas.width * 0.48,
-                    fullCanvas.height * 0.26
-                );
-
-                const resHeader = await window.Tesseract.recognize(headerCrop, 'eng', {
-                    logger: m => {
-                        if (m.status === 'recognizing text' && typeof m.progress === 'number') {
-                            const pct = Math.round(m.progress * 100);
-                            setQrStatus(`Aplicando OCR al encabezado del PDF… ${pct}%`, 'info');
-                        }
-                    }
-                });
-                let guia = extractGuiaNumberFromText((resHeader?.data?.text || '').replace(/\s+/g, ' '));
-
-                // Paso 2: Si no se encontró en el encabezado, aplicar OCR a toda la página 1
-                if (!guia) {
-                    setQrStatus('Buscando N.º de Guía en toda la página con OCR…', 'info');
-                    const fullContrast = renderCanvasContrastForOcr(fullCanvas, 0, 0, fullCanvas.width, fullCanvas.height);
-                    const resFull = await window.Tesseract.recognize(fullContrast, 'eng', {
-                        logger: m => {
-                            if (m.status === 'recognizing text' && typeof m.progress === 'number') {
-                                const pct = Math.round(m.progress * 100);
-                                setQrStatus(`Aplicando OCR a la página completa… ${pct}%`, 'info');
-                            }
-                        }
-                    });
-                    guia = extractGuiaNumberFromText((resFull?.data?.text || '').replace(/\s+/g, ' '));
-                }
-
-                if (guia) {
-                    document.getElementById('qr-detected-guia').value = guia;
-                    setQrStatus(`Guía detectada mediante OCR: ${guia}. El PDF quedó adjunto; pulse «Aplicar al reporte» para copiarlo.`, 'success');
-                    showToast(`OCR detectó la guía: ${guia}`, 'success');
-                } else {
-                    setQrStatus('Se ejecutó el OCR sobre el PDF, pero no se identificó el N.º de Guía automáticamente. Escríbalo abajo.', 'warning');
-                }
-            } catch (_) {
-                setQrStatus('No se pudo completar el OCR en este PDF. Puede ingresar el N.º de Guía manualmente.', 'warning');
-            }
-        }
-
-        async function runOcrOnImageElement(img) {
-            if (typeof window.Tesseract === 'undefined') {
-                setQrStatus('No se detectó un QR ni se cargó el motor OCR. Ingrese el N.º de Guía manualmente.', 'warning');
-                return;
-            }
-            setQrStatus('No se detectó QR en la imagen. Aplicando OCR para buscar el N.º de Guía…', 'info');
-            try {
-                const fullCanvas = document.createElement('canvas');
-                const scale = Math.min(2, Math.max(1, 1600 / Math.max(img.width, img.height)));
-                fullCanvas.width = Math.max(1, Math.round(img.width * scale));
-                fullCanvas.height = Math.max(1, Math.round(img.height * scale));
-                const ctx = fullCanvas.getContext('2d');
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
-                ctx.drawImage(img, 0, 0, fullCanvas.width, fullCanvas.height);
-
-                // Paso 1: revisar zona superior derecha (donde SUNAT muestra N° T001 - 00002971)
-                const headerCrop = renderCanvasContrastForOcr(
-                    fullCanvas,
-                    fullCanvas.width * 0.45,
                     0,
-                    fullCanvas.width * 0.55,
-                    fullCanvas.height * 0.35
+                    fullCanvas.width * 0.52,
+                    fullCanvas.height * 0.25
                 );
                 const resHeader = await window.Tesseract.recognize(headerCrop, 'eng', {
                     logger: m => {
                         if (m.status === 'recognizing text' && typeof m.progress === 'number') {
-                            setQrStatus(`Aplicando OCR a la captura… ${Math.round(m.progress * 100)}%`, 'info');
+                            setGuiaStatus(`Detectando N.º de Guía (OCR)… ${Math.round(m.progress * 100)}%`, 'info');
                         }
                     }
                 });
                 let guia = extractGuiaNumberFromText((resHeader?.data?.text || '').replace(/\s+/g, ' '));
 
-                // Paso 2: si no aparece en el encabezado, escanear toda la imagen
+                // Paso 2: si no aparece en el encabezado, probar sobre la guía completa
                 if (!guia) {
+                    setGuiaStatus('Buscando N.º de Guía en toda la hoja…', 'info');
                     const fullContrast = renderCanvasContrastForOcr(fullCanvas, 0, 0, fullCanvas.width, fullCanvas.height);
                     const resFull = await window.Tesseract.recognize(fullContrast, 'eng', {
                         logger: m => {
                             if (m.status === 'recognizing text' && typeof m.progress === 'number') {
-                                setQrStatus(`Buscando N.º de Guía en toda la imagen… ${Math.round(m.progress * 100)}%`, 'info');
+                                setGuiaStatus(`Analizando toda la guía (OCR)… ${Math.round(m.progress * 100)}%`, 'info');
                             }
                         }
                     });
@@ -7698,197 +7369,161 @@
                 }
 
                 if (guia) {
-                    document.getElementById('qr-detected-guia').value = guia;
-                    setQrStatus(`Guía detectada mediante OCR desde la imagen: ${guia}. Pulse «Aplicar al reporte» para copiarlo.`, 'success');
-                    showToast(`OCR detectó la guía: ${guia}`, 'success');
+                    document.getElementById('guia-detected-number').value = guia;
+                    setGuiaStatus(`N.º de Guía detectado automáticamente: ${guia}. Pulse «Guardar guía» para copiarlo al Reporte Fotográfico.`, 'success');
+                    showToast(`Guía detectada: ${guia}`, 'success');
                 } else {
-                    setQrStatus('No se encontró un código QR ni un N.º de Guía legible en la imagen. Intente con una captura más nítida o escríbalo abajo.', 'warning');
+                    setGuiaStatus('La foto se cargó correctamente, pero el OCR no pudo detectar el N.º de Guía. Puede escribirlo manualmente abajo o en el Reporte Fotográfico.', 'warning');
                 }
             } catch (_) {
-                setQrStatus('No se pudo ejecutar el OCR sobre la imagen.', 'warning');
+                setGuiaStatus('No se pudo completar el OCR. Puede ingresar el N.º de Guía manualmente.', 'warning');
             }
         }
 
-        document.addEventListener('paste', async (e) => {
-            const modal = document.getElementById('qr-scanner-modal');
-            if (!modal || modal.classList.contains('hidden')) return;
-            const items = e.clipboardData?.items || [];
-            for (const item of items) {
-                if (item.type && item.type.startsWith('image/')) {
-                    const file = item.getAsFile();
-                    if (file) {
-                        e.preventDefault();
-                        await decodeQrFromImageFile(file);
-                        return;
-                    }
-                }
-            }
-        });
+        async function handleGuiaFileSelected(event) {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
 
-        async function runOcrOnAttachedPdf() {
-            if (!qrScannerContext.pdfData) {
-                showToast('Primero cargue un PDF de la guía.', 'info');
-                return;
+            if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+                const buf = await file.arrayBuffer();
+                await processUploadedGuiaPdf(buf, file.name);
+            } else if (file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = async () => {
+                        const canvas = document.getElementById('guia-work-canvas');
+                        const maxSide = 1600;
+                        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+                        canvas.width = Math.max(1, Math.round(img.width * scale));
+                        canvas.height = Math.max(1, Math.round(img.height * scale));
+                        const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+                        guiaModalContext.fileName = file.name;
+                        guiaModalContext.fileData = dataUrl;
+                        guiaModalContext.fileType = 'image';
+                        updateGuiaAttachedBar();
+                        showGuiaPreview(dataUrl);
+                        await runOcrOnGuiaCanvas(canvas);
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
             }
+        }
+
+        function arrayBufferToBase64(buffer) {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            return btoa(binary);
+        }
+
+        async function processUploadedGuiaPdf(arrayBuffer, fileName) {
+            if (arrayBuffer.byteLength <= 3.5 * 1024 * 1024) {
+                guiaModalContext.fileName = fileName;
+                guiaModalContext.fileData = `data:application/pdf;base64,${arrayBufferToBase64(arrayBuffer)}`;
+                guiaModalContext.fileType = 'pdf';
+                updateGuiaAttachedBar();
+            }
+
             if (typeof window.pdfjsLib === 'undefined') {
-                setQrStatus('No se cargó el lector de PDF. Verifique su conexión a internet.', 'error');
+                setGuiaStatus('PDF adjuntado. No se cargó el lector de PDF; escriba el N.º de Guía manualmente.', 'warning');
                 return;
             }
+
             try {
-                const base64 = qrScannerContext.pdfData.split(',')[1] || '';
-                const binStr = atob(base64);
-                const bytes = new Uint8Array(binStr.length);
-                for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
                 window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-                const pdf = await window.pdfjsLib.getDocument({ data: bytes.buffer }).promise;
-                await runOcrOnPdfDocument(pdf);
+                const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+                // Renderizar página 1 para mostrar vista previa encuadrada
+                const page = await pdf.getPage(1);
+                const viewport = page.getViewport({ scale: 2.0 });
+                const previewCanvas = document.getElementById('guia-work-canvas');
+                previewCanvas.width = viewport.width;
+                previewCanvas.height = viewport.height;
+                const pCtx = previewCanvas.getContext('2d');
+                pCtx.fillStyle = '#FFFFFF';
+                pCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+                await page.render({ canvasContext: pCtx, viewport }).promise;
+                showGuiaPreview(previewCanvas.toDataURL('image/jpeg', 0.85));
+
+                // 1. Intentar leer texto seleccionable del PDF primero (instantáneo)
+                const tc = await page.getTextContent();
+                const text = tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ');
+                const guia = extractGuiaNumberFromText(text);
+                if (guia) {
+                    document.getElementById('guia-detected-number').value = guia;
+                    setGuiaStatus(`N.º de Guía detectado automáticamente: ${guia}. Pulse «Guardar guía» para copiarlo al Reporte Fotográfico.`, 'success');
+                    showToast(`Guía detectada: ${guia}`, 'success');
+                    return;
+                }
+
+                // 2. Si el PDF es una imagen/escaneo, aplicar OCR automático
+                await runOcrOnGuiaCanvas(previewCanvas);
             } catch (_) {
-                setQrStatus('No se pudo iniciar el OCR sobre el PDF adjunto.', 'error');
+                setGuiaStatus('El PDF se adjuntó, pero no se pudo leer automáticamente. Ingrese el N.º de Guía manualmente.', 'warning');
             }
         }
 
-        function downloadAttachedGuiaPdf() {
-            if (!qrScannerContext.pdfData) return;
+        async function rerunGuiaOcr() {
+            if (!guiaModalContext.fileData) return;
+            const img = document.getElementById('guia-preview-img');
+            if (img && img.src && img.naturalWidth > 0) {
+                const canvas = document.getElementById('guia-work-canvas');
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                await runOcrOnGuiaCanvas(canvas);
+            }
+        }
+
+        function downloadAttachedGuiaFile() {
+            if (!guiaModalContext.fileData) return;
             const a = document.createElement('a');
-            a.href = qrScannerContext.pdfData;
-            a.download = qrScannerContext.pdfName || 'Guia_SUNAT.pdf';
+            a.href = guiaModalContext.fileData;
+            a.download = guiaModalContext.fileName || 'guia_remision';
             a.target = '_blank';
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
         }
 
-        function updateDownloadsWatchUI() {
-            const dot = document.getElementById('qr-watch-dot');
-            const lbl = document.getElementById('qr-watch-label');
-            const btnLbl = document.getElementById('btn-link-downloads-label');
-            if (!dot || !lbl || !btnLbl) return;
-            if (downloadsDirHandle) {
-                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0';
-                lbl.textContent = `Vigilando «${downloadsDirHandle.name}» (auto-OCR activo)`;
-                btnLbl.textContent = 'Desvincular';
-            } else {
-                dot.className = 'w-2 h-2 rounded-full bg-gray-400 shrink-0';
-                lbl.textContent = 'Auto-cargar PDF al descargar: desactivado';
-                btnLbl.textContent = 'Vincular Descargas';
-            }
-        }
-
-        async function toggleWatchDownloadsFolder() {
-            if (downloadsDirHandle) {
-                stopDownloadsPollingLoop();
-                downloadsDirHandle = null;
-                downloadsSeenFiles.clear();
-                updateDownloadsWatchUI();
-                showToast('Carpeta de Descargas desvinculada.', 'info');
-                return;
-            }
-            if (typeof window.showDirectoryPicker !== 'function') {
-                setQrStatus('Tu navegador no permite vigilar carpetas locales automáticamente (requiere Chrome o Edge en PC). Puedes arrastrar el PDF descargado o pegarlo con Ctrl+V.', 'warning');
-                return;
-            }
-            try {
-                const handle = await window.showDirectoryPicker({ mode: 'read' });
-                downloadsDirHandle = handle;
-                downloadsWatchSinceMs = Date.now() - 5000;
-                downloadsSeenFiles.clear();
-                // Registrar PDFs existentes para no volver a procesarlos
-                for await (const entry of handle.values()) {
-                    if (entry.kind === 'file' && /\.pdf$/i.test(entry.name)) {
-                        try {
-                            const f = await entry.getFile();
-                            if (f.lastModified < downloadsWatchSinceMs) {
-                                downloadsSeenFiles.add(`${entry.name}::${f.lastModified}`);
-                            }
-                        } catch (_) {}
-                    }
-                }
-                updateDownloadsWatchUI();
-                startDownloadsPollingLoop();
-                setQrStatus(`Carpeta «${handle.name}» vinculada. Apenas se descargue el PDF de SUNAT, se cargará y leerá con OCR automáticamente.`, 'success');
-                showToast(`Vigilando carpeta «${handle.name}».`, 'success');
-            } catch (_) {
-                // Usuario canceló la selección de carpeta
-            }
-        }
-
-        function stopDownloadsPollingLoop() {
-            if (downloadsWatchTimer) {
-                clearInterval(downloadsWatchTimer);
-                downloadsWatchTimer = null;
-            }
-        }
-
-        function startDownloadsPollingLoop() {
-            stopDownloadsPollingLoop();
-            if (!downloadsDirHandle) return;
-            downloadsWatchTimer = setInterval(checkDownloadsFolderForNewPdf, 1500);
-        }
-
-        async function checkDownloadsFolderForNewPdf() {
-            const modal = document.getElementById('qr-scanner-modal');
-            if (!downloadsDirHandle || !modal || modal.classList.contains('hidden')) return;
-            try {
-                const candidates = [];
-                for await (const entry of downloadsDirHandle.values()) {
-                    if (entry.kind !== 'file') continue;
-                    // Ignorar descargas incompletas (.crdownload / .part)
-                    if (!/\.pdf$/i.test(entry.name)) continue;
-                    const file = await entry.getFile();
-                    const sig = `${entry.name}::${file.lastModified}`;
-                    if (downloadsSeenFiles.has(sig)) continue;
-                    if (file.lastModified >= downloadsWatchSinceMs && file.size > 500) {
-                        candidates.push({ entry, file, sig });
-                    }
-                }
-                if (candidates.length === 0) return;
-                // Tomar el PDF más reciente
-                candidates.sort((a, b) => b.file.lastModified - a.file.lastModified);
-                const latest = candidates[0];
-                downloadsSeenFiles.add(latest.sig);
-
-                setQrStatus(`PDF recién descargado detectado: «${latest.file.name}». Leyendo y aplicando OCR automáticamente…`, 'info');
-                const buf = await latest.file.arrayBuffer();
-                await parseAndAttachGuiaPdf(buf, latest.file.name, false);
-
-                // Si se detectó automáticamente el N.º de Guía, sincronizarlo de inmediato al equipo/reporte
-                const guiaVal = (document.getElementById('qr-detected-guia')?.value || '').trim();
-                if (guiaVal) {
-                    applyScannedGuiaToEquipment();
-                }
-            } catch (_) {
-                // Silenciar errores momentáneos mientras el archivo termina de escribirse
-            }
-        }
-
-        function applyScannedGuiaToEquipment() {
-            const { orderId, eqId, type, fromPhotoReport, url, pdfName, pdfData } = qrScannerContext;
+        function saveAndApplyGuia() {
+            const { orderId, eqId, type, fromPhotoReport, fileName, fileData } = guiaModalContext;
             const eq = (EQUIPMENT_BY_ORDER[orderId] || []).find(e => e.id === eqId);
-            const guiaVal = (document.getElementById('qr-detected-guia')?.value || '').trim();
+            const guiaVal = (document.getElementById('guia-detected-number')?.value || '').trim();
 
-            if (!guiaVal) {
-                showToast('Ingrese o detecte un N.º de Guía antes de aplicar.', 'info');
-                document.getElementById('qr-detected-guia')?.focus();
+            if (!guiaVal && !fileData) {
+                showToast('Tome una foto, suba la guía o ingrese el N.º de Guía antes de guardar.', 'info');
                 return;
             }
             if (!eq) {
-                closeQrScannerModal();
+                closeGuiaModal();
                 return;
             }
 
             if (type === 'recepcion') {
-                eq.receptionGuia = guiaVal;
-                if (url) eq.receptionGuiaUrl = url;
-                if (pdfData) { eq.receptionGuiaPdfData = pdfData; eq.receptionGuiaPdfName = pdfName || 'guia.pdf'; }
-                if (eq.receptionPhotoReport) eq.receptionPhotoReport.nGuia = guiaVal;
+                if (guiaVal) eq.receptionGuia = guiaVal;
+                if (fileData) { eq.receptionGuiaPdfData = fileData; eq.receptionGuiaPdfName = fileName || 'guia_remision'; }
+                if (eq.receptionPhotoReport && guiaVal) eq.receptionPhotoReport.nGuia = guiaVal;
             } else {
-                eq.dispatchGuia = guiaVal;
-                if (url) eq.dispatchGuiaUrl = url;
-                if (pdfData) { eq.dispatchGuiaPdfData = pdfData; eq.dispatchGuiaPdfName = pdfName || 'guia.pdf'; }
-                if (eq.dispatchPhotoReport) eq.dispatchPhotoReport.nGuia = guiaVal;
+                if (guiaVal) eq.dispatchGuia = guiaVal;
+                if (fileData) { eq.dispatchGuiaPdfData = fileData; eq.dispatchGuiaPdfName = fileName || 'guia_remision'; }
+                if (eq.dispatchPhotoReport && guiaVal) eq.dispatchPhotoReport.nGuia = guiaVal;
             }
 
-            if (fromPhotoReport && activePhotoContext.draft) {
+            if (fromPhotoReport && activePhotoContext.draft && guiaVal) {
                 activePhotoContext.draft.nGuia = guiaVal;
                 const guiaInput = document.getElementById('pr-n-guia');
                 if (guiaInput) {
@@ -7900,8 +7535,12 @@
 
             saveStateToStorage();
             renderEquipmentTable();
-            closeQrScannerModal();
-            showToast(`N.º de Guía ${guiaVal} guardado y copiado al Reporte Fotográfico de ${eq.code}.`, 'success');
+            closeGuiaModal();
+            showToast(guiaVal
+                ? `Guía ${guiaVal} guardada y copiada al Reporte Fotográfico de ${eq.code}.`
+                : `Foto de la guía guardada para ${eq.code}. Ingrese el N.º de Guía manualmente en el Reporte Fotográfico.`,
+                'success'
+            );
         }
 
         // ==================== INICIALIZACIÓN ====================
