@@ -1375,7 +1375,7 @@
                             type="text"
                             id="pr-n-acta"
                             oninput="clearFieldError(this); photoReportIsDirty = true;"
-                            placeholder="Ej. 01-003379"
+                            placeholder="Ej. T01-000001"
                             class="w-full min-h-[42px] bg-white px-3 py-2 text-sm font-semibold text-[#111111] border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#CC0000] focus:border-[#CC0000] transition"
                         />
                     </div>
@@ -1570,9 +1570,9 @@
                             <div>
                                 <div class="flex items-center justify-between gap-1 mb-1">
                                     <label for="field-n-acta" class="block text-xs font-bold text-[#CC0000]">N.º de Acta</label>
-                                    <span id="field-n-acta-hint" class="text-[10px] font-semibold text-gray-500">Auto</span>
+                                    <span id="field-n-acta-hint" class="text-[10px] font-semibold text-gray-500">Al finalizar</span>
                                 </div>
-                                <input type="text" id="field-n-acta" value="" placeholder="01-003379"
+                                <input type="text" id="field-n-acta" value="" placeholder="Se asigna al finalizar"
                                     oninput="setWizardDirty(true); clearFieldError(this);"
                                     class="w-full bg-red-50/60 border border-red-200 rounded-md px-3 py-2.5 text-sm font-extrabold text-[#CC0000] tracking-wide focus:outline-none focus:ring-2 focus:ring-[#CC0000]">
                             </div>
@@ -2105,7 +2105,6 @@
                     hourMeter: '4,010 hrs', hourMeterRaw: '4010',
                     status: 'ACTA GENERADA', receptionStatus: 'PENDIENTE',
                     dispatchData: {
-                        nActa: '01-003376',
                         lugar: 'PLANTA ATE - HUACHIPA',
                         fecha: '2026-12-04',
                         horometro: '4010',
@@ -2132,7 +2131,6 @@
                     hourMeter: '2,890 hrs', hourMeterRaw: '2890',
                     status: 'ACTA GENERADA', receptionStatus: 'PENDIENTE',
                     dispatchData: {
-                        nActa: '01-003377',
                         lugar: 'PLANTA ATE - HUACHIPA',
                         fecha: '2026-12-04',
                         horometro: '2890',
@@ -2177,7 +2175,6 @@
                     hourMeter: '1,890 hrs', hourMeterRaw: '1890',
                     status: 'ACTA GENERADA', receptionStatus: 'PENDIENTE',
                     dispatchData: {
-                        nActa: '01-003378',
                         lugar: 'PLANTA ATE - LA MERCED',
                         fecha: '2026-12-02',
                         horometro: '1890',
@@ -2320,7 +2317,7 @@
         let receptionDispatchItemsCount = 0;
         let activeCopySourceEqId = null;
         let currentPdfDocTitle = 'RD Rental - Documento';
-        let actaSeqCounter = 3379;
+        let actaSeqCounter = 1;
         let guiaModalContext = { orderId: null, eqId: null, type: 'despacho', fromPhotoReport: false, fileName: '', fileData: '', fileType: '' };
         let guiaVideoStream = null;
 
@@ -2812,8 +2809,8 @@
         }
 
         // ==================== NUMERACIÓN CORRELATIVA Y ÚNICA DE ACTAS Y GUÍAS ====================
-        const ACTA_SEQ_LOCK_KEY = 'rd_rental_acta_seq_lock_v1';
-        const USED_ACTAS_KEY = 'rd_rental_used_actas_v1';
+        const ACTA_SEQ_LOCK_KEY = 'rd_rental_acta_seq_lock_t01_v1';
+        const USED_ACTAS_KEY = 'rd_rental_used_actas_t01_v1';
         const GUIA_SEQ_LOCK_KEY = 'rd_rental_guia_seq_v1';
         let guiaSeqBySeries = { T003: 8461 };
         let activeGuiaPdfPreview = { name: '', data: '', nGuia: '' };
@@ -2834,13 +2831,13 @@
         }
 
         function formatActaNumber(num) {
-            return `01-${String(Math.max(1, parseInt(num, 10) || 1)).padStart(6, '0')}`;
+            return `T01-${String(Math.max(1, parseInt(num, 10) || 1)).padStart(6, '0')}`;
         }
 
         function normalizeActaNumber(val) {
             const s = String(val || '').trim().toUpperCase();
-            const m = s.match(/^01\s*-\s*(\d{1,8})$/);
-            if (m) return `01-${m[1].padStart(6, '0')}`;
+            const m = s.match(/^T01\s*-\s*(\d{1,8})$/);
+            if (m) return `T01-${m[1].padStart(6, '0')}`;
             return s;
         }
 
@@ -2889,7 +2886,7 @@
             });
             reserved[norm] = { orderId, eqId, eqCode, type };
             safeWriteStorageJson(USED_ACTAS_KEY, reserved);
-            const match = norm.match(/^01-(\d{1,8})$/);
+            const match = norm.match(/^T01-(\d{1,8})$/);
             if (match) {
                 const n = parseInt(match[1], 10);
                 if (n >= actaSeqCounter) actaSeqCounter = n + 1;
@@ -2901,10 +2898,10 @@
         }
 
         function syncActaCounterFromData() {
-            let maxNum = 3378;
+            let maxNum = 0;
             const used = getAllUsedActaNumbers();
             used.forEach((_, norm) => {
-                const m = norm.match(/^01-(\d{1,8})$/);
+                const m = norm.match(/^T01-(\d{1,8})$/);
                 if (m) {
                     const n = parseInt(m[1], 10);
                     if (n > maxNum) maxNum = n;
@@ -2914,14 +2911,6 @@
             try { locked = parseInt(localStorage.getItem(ACTA_SEQ_LOCK_KEY) || '0', 10) || 0; } catch (_) {}
             actaSeqCounter = Math.max(actaSeqCounter, maxNum + 1, locked);
             try { localStorage.setItem(ACTA_SEQ_LOCK_KEY, String(actaSeqCounter)); } catch (_) {}
-        }
-
-        function peekNextActaNumber() {
-            syncActaCounterFromData();
-            const used = getAllUsedActaNumbers();
-            let candidate = actaSeqCounter;
-            while (used.has(formatActaNumber(candidate))) candidate++;
-            return formatActaNumber(candidate);
         }
 
         function allocateNextActaNumber(orderId = '', eqId = '', eqCode = '', type = 'despacho') {
@@ -4619,9 +4608,9 @@
             const actaHintEl = document.getElementById('field-n-acta-hint');
             if (actaFieldEl) {
                 const existingActa = (savedSnap?.nActa || '').trim();
-                actaFieldEl.value = existingActa || peekNextActaNumber();
+                actaFieldEl.value = existingActa;
                 clearFieldError(actaFieldEl);
-                if (actaHintEl) actaHintEl.textContent = existingActa ? 'Asignado' : 'Auto';
+                if (actaHintEl) actaHintEl.textContent = existingActa ? 'Asignado' : 'Al finalizar';
             }
             document.getElementById('field-codigo').value = eq.code;
             document.getElementById('field-equipo').value = eq.fullTitle;
@@ -5574,7 +5563,7 @@
                 setWizardDirty(false);
                 returnToEquipmentList(true);
                 saveStateToStorage();
-                showToast(`Acta de recepción guardada para ${eq.code}${offlineNote}.`, queuedActa ? 'info' : 'success');
+                showToast(`Acta de recepción ${snapshot.nActa} guardada para ${eq.code}${offlineNote}.`, queuedActa ? 'info' : 'success');
             } else if (currentMode === 'recepcion-registradas') {
                 eq.receptionData = snapshot;
                 registeredReceptionOrders.add(order.id);
@@ -5594,7 +5583,7 @@
                 setWizardDirty(false);
                 returnToEquipmentList(true);
                 saveStateToStorage();
-                showToast(`Acta de despacho guardada para ${eq.code}${offlineNote}.`, queuedActa ? 'info' : 'success');
+                showToast(`Acta de despacho ${snapshot.nActa} guardada para ${eq.code}${offlineNote}.`, queuedActa ? 'info' : 'success');
             }
         }
 
