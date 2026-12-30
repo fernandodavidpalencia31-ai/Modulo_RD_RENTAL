@@ -745,12 +745,6 @@
                             <option value="CON_REPORTE">Con reporte fotográfico</option>
                             <option value="SIN_REPORTE">Sin reporte fotográfico</option>
                         </select>
-                        <button type="button" id="btn-toolbar-upload-guia" onclick="openMultiGuiaModal()"
-                            title="Tomar foto o subir Guía de remisión (se convierte a PDF) y asignarla a uno o varios equipos"
-                            class="hidden min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#1A1A1A] hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-md transition whitespace-nowrap shrink-0 shadow-xs">
-                            <i data-lucide="file-up" class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#CC0000]"></i>
-                            <span>Subir Guía</span>
-                        </button>
                         <button type="button" onclick="exportEquipmentToCsv()"
                             title="Exportar los equipos visibles a CSV (Excel)"
                             class="min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-white border border-rd-border hover:bg-gray-50 text-[#111111] text-xs font-bold px-3 py-2 rounded-md transition whitespace-nowrap shrink-0">
@@ -762,7 +756,7 @@
             </div>
 
             <!-- Order Summary Card -->
-            <section class="bg-white border border-rd-border rounded-lg p-4 sm:p-5 shadow-xs">
+            <section class="bg-white border border-rd-border rounded-lg p-3.5 sm:p-4 shadow-xs">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs sm:text-sm">
                     <div class="space-y-2">
                         <div class="flex flex-wrap items-center gap-2">
@@ -830,6 +824,14 @@
                     </table>
                 </div>
             </section>
+            <div id="mobile-upload-guia-wrap" class="hidden md:hidden">
+                <button type="button" onclick="openMultiGuiaModal()"
+                    title="Tomar foto o subir Guía de remisión (se convierte a PDF) y asignarla a uno o varios equipos"
+                    class="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#1A1A1A] hover:bg-black text-white text-xs font-bold px-4 py-2.5 rounded-md transition shadow-xs">
+                    <i data-lucide="file-up" class="w-4 h-4 text-[#CC0000]"></i>
+                    <span>Subir Guía de remisión</span>
+                </button>
+            </div>
             <section id="equipment-cards-mobile" class="md:hidden space-y-3">
                 <!-- Rendered by JS for mobile -->
             </section>
@@ -3998,36 +4000,46 @@
 
             lastFilteredEquipment = filtered;
 
-            // Show toolbar "Subir Guía" button in active Despacho / Recepción modes
-            const btnToolbarGuia = document.getElementById('btn-toolbar-upload-guia');
-            if (btnToolbarGuia) {
-                btnToolbarGuia.classList.toggle('hidden', isRegistradas || isRecRegistradas);
+            // Show mobile "Subir Guía" button in active Despacho / Recepción modes (desktop button lives inside the table header)
+            const mobileGuiaWrap = document.getElementById('mobile-upload-guia-wrap');
+            if (mobileGuiaWrap) {
+                mobileGuiaWrap.classList.toggle('hidden', isRegistradas || isRecRegistradas);
             }
 
-            // Dynamic desktop table header (removes Descripción, Marca, Modelo; gives each action its own column)
+            // Dynamic desktop table header (removes Descripción, Marca, Modelo; places Subir Guía inside Guía de remisión header)
             const theadEl = document.getElementById('equipment-thead');
             const actaColLabel = isRecepcion ? 'Acta de Recepción' : 'Acta de Despacho';
             if (theadEl) {
                 if (isRegistradas || isRecRegistradas) {
                     theadEl.innerHTML = `
                         <tr class="bg-[#EFECE7] text-[11px] font-bold uppercase tracking-wider text-[#2E2E2E] border-b border-rd-border">
-                            <th class="py-3 px-4 whitespace-nowrap">Código</th>
-                            <th class="py-3 px-4 whitespace-nowrap">Horómetro</th>
-                            <th class="py-3 px-4 whitespace-nowrap">Estado</th>
-                            <th class="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
+                            <th class="py-2.5 px-4 whitespace-nowrap">Código</th>
+                            <th class="py-2.5 px-4 whitespace-nowrap">Horómetro</th>
+                            <th class="py-2.5 px-4 whitespace-nowrap">Estado</th>
+                            <th class="py-2.5 px-4 text-right whitespace-nowrap">Acciones</th>
                         </tr>`;
                 } else {
                     theadEl.innerHTML = `
                         <tr class="bg-[#EFECE7] text-[11px] font-bold uppercase tracking-wider text-[#2E2E2E] border-b border-rd-border">
-                            <th id="th-select-all" class="py-3 px-3 w-10 text-center">
+                            <th id="th-select-all" class="py-2.5 px-3 w-10 text-center align-middle">
                                 <input type="checkbox" id="select-all-recepcion" onchange="toggleSelectAllRecepcion(this.checked)" title="Seleccionar todos los equipos con acta generada" aria-label="Seleccionar todos los equipos con acta generada" class="w-4 h-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000] cursor-pointer">
                             </th>
-                            <th class="py-3 px-4 whitespace-nowrap">Código</th>
-                            <th class="py-3 px-4 whitespace-nowrap">Horómetro</th>
-                            <th class="py-3 px-4 whitespace-nowrap">Estado</th>
-                            <th class="py-3 px-3 text-center whitespace-nowrap">${actaColLabel}</th>
-                            <th class="py-3 px-3 text-center whitespace-nowrap">Reporte Fotográfico</th>
-                            <th class="py-3 px-3 text-center whitespace-nowrap">Guía de remisión</th>
+                            <th class="py-2.5 px-4 whitespace-nowrap align-middle">Código</th>
+                            <th class="py-2.5 px-4 whitespace-nowrap align-middle">Horómetro</th>
+                            <th class="py-2.5 px-4 whitespace-nowrap align-middle">Estado</th>
+                            <th class="py-2.5 px-3 text-center whitespace-nowrap align-middle">${actaColLabel}</th>
+                            <th class="py-2.5 px-3 text-center whitespace-nowrap align-middle">Reporte Fotográfico</th>
+                            <th class="py-2 px-3 text-center whitespace-nowrap align-middle">
+                                <div class="inline-flex flex-col items-center gap-1">
+                                    <span>Guía de remisión</span>
+                                    <button type="button" id="btn-header-upload-guia" onclick="openMultiGuiaModal()"
+                                        title="Tomar foto o subir Guía de remisión (se convierte a PDF) y asignarla a uno o varios equipos"
+                                        class="inline-flex items-center justify-center gap-1 bg-[#1A1A1A] hover:bg-black text-white text-[10px] font-bold normal-case tracking-normal px-2.5 py-1 rounded shadow-xs active:scale-95 transition whitespace-nowrap">
+                                        <i data-lucide="file-up" class="w-3 h-3 text-[#CC0000]"></i>
+                                        <span>Subir Guía</span>
+                                    </button>
+                                </div>
+                            </th>
                         </tr>`;
                 }
             }
@@ -4175,9 +4187,9 @@
                     return `
                         <tr class="hover:bg-gray-50/80 transition">
                             ${checkboxCell}
-                            <td class="py-3.5 px-4 font-extrabold text-[#111111] whitespace-nowrap">${escapeAttr(eq.code)}${buildActaAndGuiaTagsHtml(eq, docTypeForFilter)}</td>
-                            <td class="py-3.5 px-4 font-medium text-gray-700 whitespace-nowrap">${escapeAttr(hourDisplay)}</td>
-                            <td class="py-3.5 px-4">${statusBadge}</td>
+                            <td class="py-2.5 px-4 font-extrabold text-[#111111] whitespace-nowrap">${escapeAttr(eq.code)}${buildActaAndGuiaTagsHtml(eq, docTypeForFilter)}</td>
+                            <td class="py-2.5 px-4 font-medium text-gray-700 whitespace-nowrap">${escapeAttr(hourDisplay)}</td>
+                            <td class="py-2.5 px-4">${statusBadge}</td>
                             ${trailingCells}
                         </tr>
                     `;
