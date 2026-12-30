@@ -15,6 +15,7 @@
     <!-- Escáner QR en navegador y lectura de PDF de Guía SUNAT -->
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -1185,7 +1186,7 @@
                     ondrop="handleQrModalDrop(event)"
                     class="border-2 border-dashed border-gray-300 rounded-lg px-3 py-2 text-center text-[11px] font-medium text-gray-600 bg-gray-50/60 transition cursor-pointer"
                     onclick="document.getElementById('qr-pdf-upload').click()">
-                    Arrastre aquí el <strong>PDF de la Guía</strong> o una <strong>imagen del QR</strong> (o toque para seleccionar el PDF)
+                    Arrastre el <strong>PDF de la Guía</strong>, una <strong>imagen del QR</strong> o una <strong>captura de la guía</strong> (también puede pegar con <strong>Ctrl+V</strong>)
                 </div>
                 <input type="file" id="qr-image-upload" accept="image/*" class="hidden" onchange="handleQrImageFile(event)" />
                 <input type="file" id="qr-pdf-upload" accept="application/pdf" class="hidden" onchange="handleGuiaPdfFile(event)" />
@@ -1200,7 +1201,7 @@
                         <a id="qr-sunat-download-link" href="#" target="_blank" rel="noopener noreferrer"
                             class="inline-flex items-center gap-1.5 bg-[#1A1A1A] hover:bg-black text-white text-[11px] font-bold px-3 py-1.5 rounded transition">
                             <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                            <span>Descargar Guía desde SUNAT</span>
+                            <span>Abrir enlace SUNAT</span>
                         </a>
                         <button type="button" onclick="document.getElementById('qr-pdf-upload').click()"
                             class="inline-flex items-center gap-1.5 bg-[#CC0000] hover:bg-red-700 text-white text-[11px] font-bold px-3 py-1.5 rounded transition">
@@ -1225,11 +1226,18 @@
                             <i data-lucide="file-check-2" class="w-4 h-4 text-emerald-700 shrink-0"></i>
                             <span id="qr-attached-pdf-name" class="font-bold truncate">guia.pdf</span>
                         </div>
-                        <button type="button" onclick="downloadAttachedGuiaPdf()"
-                            class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline shrink-0">
-                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                            <span>Ver PDF</span>
-                        </button>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" id="btn-run-pdf-ocr" onclick="runOcrOnAttachedPdf()"
+                                class="inline-flex items-center gap-1 bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold px-2 py-1 rounded transition">
+                                <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>
+                                <span>OCR</span>
+                            </button>
+                            <button type="button" onclick="downloadAttachedGuiaPdf()"
+                                class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline shrink-0">
+                                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                                <span>Ver PDF</span>
+                            </button>
+                        </div>
                     </div>
 
                     <details class="text-[11px] text-gray-600">
@@ -7052,20 +7060,35 @@
 
 
         // ==================== ESCÁNER QR Y LECTURA DE GUÍA SUNAT ====================
+        function normalizeOcrDigits(str) {
+            return String(str || '').toUpperCase()
+                .replace(/O/g, '0')
+                .replace(/[IL]/g, '1')
+                .replace(/\s+/g, '');
+        }
+
         function extractGuiaNumberFromText(text) {
-            const raw = String(text || '');
+            const raw = String(text || '').replace(/[–—−]/g, '-');
             if (!raw) return '';
             // Prioridad 1: patrón explícito cercano a N° / Nº / N.° (ej. "N° T001 - 00002971")
-            const explicit = raw.match(/N\s*[°ºo.]?\s*([TEV][A-Z0-9]{3})\s*-\s*(\d{1,8})/i);
+            const explicit = raw.match(/N\s*[°ºo.]?\s*([TEV]\s*[A-Z0-9]{3})\s*[-:]\s*([0-9OIL\s]{1,12})/i);
             if (explicit) {
-                return `${explicit[1].toUpperCase()} - ${explicit[2].padStart(8, '0')}`;
+                const serie = explicit[1].replace(/\s+/g, '').toUpperCase().replace(/^T([O0-9]{3})$/, (_, d) => 'T' + d.replace(/O/g, '0'));
+                const corr = normalizeOcrDigits(explicit[2]);
+                if (/^\d{1,8}$/.test(corr)) {
+                    return `${serie} - ${corr.padStart(8, '0')}`;
+                }
             }
-            // Prioridad 2: cualquier serie GRE SUNAT (T001, EG07, V001, etc.)
-            const generic = raw.match(/([TEV][A-Z0-9]{3})\s*-\s*(\d{1,8})/i);
+            // Prioridad 2: cualquier serie GRE SUNAT (T001, EG07, V001, etc.) con tolerancia OCR
+            const generic = raw.match(/([TEV][A-Z0-9]{3})\s*-\s*([0-9OIL]{1,8})/i);
             if (generic) {
-                return `${generic[1].toUpperCase()} - ${generic[2].padStart(8, '0')}`;
+                const serie = generic[1].toUpperCase().replace(/^T([O0-9]{3})$/, (_, d) => 'T' + d.replace(/O/g, '0'));
+                const corr = normalizeOcrDigits(generic[2]);
+                if (/^\d{1,8}$/.test(corr)) {
+                    return `${serie} - ${corr.padStart(8, '0')}`;
+                }
             }
-            // Prioridad 3: si la cadena ya contiene el número compacto (ej. T00100002971)
+            // Prioridad 3: formato compacto (ej. T00100002971)
             const compact = raw.match(/(T\d{3}|EG\d{2}|V\d{3})(\d{8})/i);
             if (compact) {
                 return `${compact[1].toUpperCase()} - ${compact[2]}`;
@@ -7342,7 +7365,8 @@
                         }
                     }
 
-                    setQrStatus('No se detectó un código QR legible en la imagen. Intente con una captura más nítida o suba directamente el PDF de la guía.', 'warning');
+                    // Si no es un QR, aplicar OCR a la imagen por si es una captura/foto de la guía
+                    await runOcrOnImageElement(img);
                 };
                 img.src = reader.result;
             };
@@ -7395,13 +7419,24 @@
                     const blob = await resp.blob();
                     const arrayBuf = await blob.arrayBuffer();
                     const isPdf = blob.type.includes('pdf') || new Uint8Array(arrayBuf.slice(0, 4)).toString() === '37,80,68,70';
-                    if (!isPdf) throw new Error('Respuesta no PDF');
+                    if (isPdf) {
+                        const fileName = `Guia_SUNAT_${Date.now()}.pdf`;
+                        await parseAndAttachGuiaPdf(arrayBuf, fileName, true);
+                        return;
+                    }
 
-                    const fileName = `Guia_SUNAT_${Date.now()}.pdf`;
-                    await parseAndAttachGuiaPdf(arrayBuf, fileName, true);
-                    return;
+                    // Si no es PDF, intentar extraer el N.º de Guía leyendo el texto del documento web
+                    const docText = new TextDecoder('utf-8').decode(arrayBuf).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+                    const guiaFromHtml = extractGuiaNumberFromText(docText);
+                    if (guiaFromHtml) {
+                        document.getElementById('qr-detected-guia').value = guiaFromHtml;
+                        setQrStatus(`No se descargó un PDF, pero se leyó el documento web y se extrajo el N.º de Guía: ${guiaFromHtml}.`, 'success', val);
+                        showToast(`N.º de Guía detectado: ${guiaFromHtml}`, 'success');
+                        return;
+                    }
+                    throw new Error('No se encontró N.º de Guía en la respuesta');
                 } catch (_) {
-                    // Restricción habitual de navegador/CORS en SUNAT: abrir descarga directa y pedir subir el PDF descargado
+                    // SUNAT bloquea la lectura silenciosa directa desde una página sin servidor intermedio
                     try {
                         const a = document.createElement('a');
                         a.href = val;
@@ -7411,7 +7446,7 @@
                         a.click();
                         document.body.removeChild(a);
                     } catch (__) {}
-                    setQrStatus('QR de SUNAT identificado. SUNAT bloquea la lectura automática directa desde un navegador sin servidor intermedio. Se abrió el enlace de descarga; en cuanto se guarde el PDF, arrástrelo abajo o pulse «Cargar PDF descargado» para extraer el N.º de Guía automáticamente.', 'warning', val);
+                    setQrStatus('Se abrió el enlace de SUNAT en otra pestaña. Desde una página sin servidor no es posible leer ese sitio en segundo plano: si se descargó el PDF, cárguelo abajo; si solo lo ves en pantalla, toma una captura y pégala aquí con Ctrl+V para extraer el N.º de Guía por OCR.', 'warning', val);
                     return;
                 }
             }
@@ -7472,7 +7507,7 @@
             }
 
             if (typeof window.pdfjsLib === 'undefined') {
-                setQrStatus('PDF adjuntado, pero no se pudo cargar el lector automático de texto. Ingrese el N.º de Guía manualmente.', 'warning');
+                setQrStatus('PDF adjuntado, pero no se pudo cargar el lector de PDF. Ingrese el N.º de Guía manualmente.', 'warning');
                 return;
             }
 
@@ -7494,11 +7529,194 @@
                     document.getElementById('qr-detected-guia').value = guia;
                     setQrStatus(`Guía identificada automáticamente: ${guia}. El PDF quedó adjunto; pulse «Aplicar al reporte» para copiarlo.`, 'success');
                     showToast(`N.º de Guía detectado: ${guia}`, 'success');
+                    return;
+                }
+
+                // Si no se encontró texto seleccionable o el patrón falló, ejecutar OCR automático en la página 1
+                await runOcrOnPdfDocument(pdf);
+            } catch (_) {
+                setQrStatus('No se pudo procesar el PDF automáticamente. Ingrese el N.º de Guía manualmente.', 'warning');
+            }
+        }
+
+        function renderCanvasContrastForOcr(srcCanvas, sx, sy, sw, sh) {
+            const out = document.createElement('canvas');
+            out.width = Math.max(1, Math.round(sw));
+            out.height = Math.max(1, Math.round(sh));
+            const ctx = out.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, out.width, out.height);
+            ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
+            const imgData = ctx.getImageData(0, 0, out.width, out.height);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+                const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                const v = lum < 170 ? 0 : 255;
+                d[i] = v;
+                d[i + 1] = v;
+                d[i + 2] = v;
+            }
+            ctx.putImageData(imgData, 0, 0);
+            return out;
+        }
+
+        async function runOcrOnPdfDocument(pdf) {
+            if (typeof window.Tesseract === 'undefined') {
+                setQrStatus('El PDF se adjuntó, pero no se cargó el motor OCR (Tesseract.js). Ingrese el N.º de Guía manualmente.', 'warning');
+                return;
+            }
+
+            setQrStatus('Aplicando OCR al PDF para detectar el N.º de Guía…', 'info');
+            try {
+                const page = await pdf.getPage(1);
+                const viewport = page.getViewport({ scale: 2.2 });
+                const fullCanvas = document.createElement('canvas');
+                fullCanvas.width = viewport.width;
+                fullCanvas.height = viewport.height;
+                const fullCtx = fullCanvas.getContext('2d');
+                fullCtx.fillStyle = '#FFFFFF';
+                fullCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+                await page.render({ canvasContext: fullCtx, viewport }).promise;
+
+                // Paso 1: OCR rápido sobre el recuadro superior derecho (formato oficial SUNAT GRE)
+                const headerCrop = renderCanvasContrastForOcr(
+                    fullCanvas,
+                    fullCanvas.width * 0.52,
+                    0,
+                    fullCanvas.width * 0.48,
+                    fullCanvas.height * 0.26
+                );
+
+                const resHeader = await window.Tesseract.recognize(headerCrop, 'eng', {
+                    logger: m => {
+                        if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+                            const pct = Math.round(m.progress * 100);
+                            setQrStatus(`Aplicando OCR al encabezado del PDF… ${pct}%`, 'info');
+                        }
+                    }
+                });
+                let guia = extractGuiaNumberFromText((resHeader?.data?.text || '').replace(/\s+/g, ' '));
+
+                // Paso 2: Si no se encontró en el encabezado, aplicar OCR a toda la página 1
+                if (!guia) {
+                    setQrStatus('Buscando N.º de Guía en toda la página con OCR…', 'info');
+                    const fullContrast = renderCanvasContrastForOcr(fullCanvas, 0, 0, fullCanvas.width, fullCanvas.height);
+                    const resFull = await window.Tesseract.recognize(fullContrast, 'eng', {
+                        logger: m => {
+                            if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+                                const pct = Math.round(m.progress * 100);
+                                setQrStatus(`Aplicando OCR a la página completa… ${pct}%`, 'info');
+                            }
+                        }
+                    });
+                    guia = extractGuiaNumberFromText((resFull?.data?.text || '').replace(/\s+/g, ' '));
+                }
+
+                if (guia) {
+                    document.getElementById('qr-detected-guia').value = guia;
+                    setQrStatus(`Guía detectada mediante OCR: ${guia}. El PDF quedó adjunto; pulse «Aplicar al reporte» para copiarlo.`, 'success');
+                    showToast(`OCR detectó la guía: ${guia}`, 'success');
                 } else {
-                    setQrStatus('El PDF se cargó correctamente, pero no se pudo identificar el N.º de Guía automáticamente. Ingréselo manualmente abajo.', 'warning');
+                    setQrStatus('Se ejecutó el OCR sobre el PDF, pero no se identificó el N.º de Guía automáticamente. Escríbalo abajo.', 'warning');
                 }
             } catch (_) {
-                setQrStatus('El PDF se adjuntó, pero es una imagen escaneada o protegido. Ingrese el N.º de Guía manualmente.', 'warning');
+                setQrStatus('No se pudo completar el OCR en este PDF. Puede ingresar el N.º de Guía manualmente.', 'warning');
+            }
+        }
+
+        async function runOcrOnImageElement(img) {
+            if (typeof window.Tesseract === 'undefined') {
+                setQrStatus('No se detectó un QR ni se cargó el motor OCR. Ingrese el N.º de Guía manualmente.', 'warning');
+                return;
+            }
+            setQrStatus('No se detectó QR en la imagen. Aplicando OCR para buscar el N.º de Guía…', 'info');
+            try {
+                const fullCanvas = document.createElement('canvas');
+                const scale = Math.min(2, Math.max(1, 1600 / Math.max(img.width, img.height)));
+                fullCanvas.width = Math.max(1, Math.round(img.width * scale));
+                fullCanvas.height = Math.max(1, Math.round(img.height * scale));
+                const ctx = fullCanvas.getContext('2d');
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+                ctx.drawImage(img, 0, 0, fullCanvas.width, fullCanvas.height);
+
+                // Paso 1: revisar zona superior derecha (donde SUNAT muestra N° T001 - 00002971)
+                const headerCrop = renderCanvasContrastForOcr(
+                    fullCanvas,
+                    fullCanvas.width * 0.45,
+                    0,
+                    fullCanvas.width * 0.55,
+                    fullCanvas.height * 0.35
+                );
+                const resHeader = await window.Tesseract.recognize(headerCrop, 'eng', {
+                    logger: m => {
+                        if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+                            setQrStatus(`Aplicando OCR a la captura… ${Math.round(m.progress * 100)}%`, 'info');
+                        }
+                    }
+                });
+                let guia = extractGuiaNumberFromText((resHeader?.data?.text || '').replace(/\s+/g, ' '));
+
+                // Paso 2: si no aparece en el encabezado, escanear toda la imagen
+                if (!guia) {
+                    const fullContrast = renderCanvasContrastForOcr(fullCanvas, 0, 0, fullCanvas.width, fullCanvas.height);
+                    const resFull = await window.Tesseract.recognize(fullContrast, 'eng', {
+                        logger: m => {
+                            if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+                                setQrStatus(`Buscando N.º de Guía en toda la imagen… ${Math.round(m.progress * 100)}%`, 'info');
+                            }
+                        }
+                    });
+                    guia = extractGuiaNumberFromText((resFull?.data?.text || '').replace(/\s+/g, ' '));
+                }
+
+                if (guia) {
+                    document.getElementById('qr-detected-guia').value = guia;
+                    setQrStatus(`Guía detectada mediante OCR desde la imagen: ${guia}. Pulse «Aplicar al reporte» para copiarlo.`, 'success');
+                    showToast(`OCR detectó la guía: ${guia}`, 'success');
+                } else {
+                    setQrStatus('No se encontró un código QR ni un N.º de Guía legible en la imagen. Intente con una captura más nítida o escríbalo abajo.', 'warning');
+                }
+            } catch (_) {
+                setQrStatus('No se pudo ejecutar el OCR sobre la imagen.', 'warning');
+            }
+        }
+
+        document.addEventListener('paste', async (e) => {
+            const modal = document.getElementById('qr-scanner-modal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            const items = e.clipboardData?.items || [];
+            for (const item of items) {
+                if (item.type && item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) {
+                        e.preventDefault();
+                        await decodeQrFromImageFile(file);
+                        return;
+                    }
+                }
+            }
+        });
+
+        async function runOcrOnAttachedPdf() {
+            if (!qrScannerContext.pdfData) {
+                showToast('Primero cargue un PDF de la guía.', 'info');
+                return;
+            }
+            if (typeof window.pdfjsLib === 'undefined') {
+                setQrStatus('No se cargó el lector de PDF. Verifique su conexión a internet.', 'error');
+                return;
+            }
+            try {
+                const base64 = qrScannerContext.pdfData.split(',')[1] || '';
+                const binStr = atob(base64);
+                const bytes = new Uint8Array(binStr.length);
+                for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                const pdf = await window.pdfjsLib.getDocument({ data: bytes.buffer }).promise;
+                await runOcrOnPdfDocument(pdf);
+            } catch (_) {
+                setQrStatus('No se pudo iniciar el OCR sobre el PDF adjunto.', 'error');
             }
         }
 
