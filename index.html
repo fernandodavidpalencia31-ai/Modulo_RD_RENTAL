@@ -3400,7 +3400,7 @@
             const guidesBanner = document.getElementById('despacho-select-guides-banner');
             const guidesCountPill = document.getElementById('despacho-selected-count-pill');
             if (guidesBanner) {
-                guidesBanner.classList.toggle('hidden', !(isDespacho && !isOrderClosed));
+                guidesBanner.classList.toggle('hidden', !(isDespacho && !isOrderClosed && eligibleForDispatchSign.length > 0));
             }
             if (guidesCountPill) {
                 const sc = selectedDespachoIds.size;
