@@ -1179,6 +1179,14 @@
                         <span>Subir PDF Guía</span>
                     </button>
                 </div>
+                <div id="qr-dropzone"
+                    ondragover="event.preventDefault(); this.classList.add('border-[#CC0000]', 'bg-red-50/70');"
+                    ondragleave="this.classList.remove('border-[#CC0000]', 'bg-red-50/70');"
+                    ondrop="handleQrModalDrop(event)"
+                    class="border-2 border-dashed border-gray-300 rounded-lg px-3 py-2 text-center text-[11px] font-medium text-gray-600 bg-gray-50/60 transition cursor-pointer"
+                    onclick="document.getElementById('qr-pdf-upload').click()">
+                    Arrastre aquí el <strong>PDF de la Guía</strong> o una <strong>imagen del QR</strong> (o toque para seleccionar el PDF)
+                </div>
                 <input type="file" id="qr-image-upload" accept="image/*" class="hidden" onchange="handleQrImageFile(event)" />
                 <input type="file" id="qr-pdf-upload" accept="application/pdf" class="hidden" onchange="handleGuiaPdfFile(event)" />
 
@@ -2296,6 +2304,8 @@
         let qrScannerContext = { orderId: null, eqId: null, type: 'despacho', fromPhotoReport: false, url: '', pdfName: '', pdfData: '' };
         let qrVideoStream = null;
         let qrScanRafId = null;
+        let qrBarcodeDetector = null;
+        let qrDetectBusy = false;
 
         // Plantillas fotográficas RD-FO-DE-022 (corregidas tildes, erratas y duplicados)
         const PHOTO_REPORT_PAGES = [
@@ -7214,67 +7224,152 @@
             }
         }
 
+        function decodeImageDataWithJsQr(canvas, ctx, w, h) {
+            if (typeof window.jsQR !== 'function') return null;
+            const imgData = ctx.getImageData(0, 0, w, h);
+            let code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+            if (code && code.data) return code.data;
+
+            // Segundo intento con mayor contraste (útil para QR densos o con poco contraste como SUNAT)
+            const data = imgData.data;
+            const boosted = new Uint8ClampedArray(data.length);
+            for (let i = 0; i < data.length; i += 4) {
+                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                const v = lum < 145 ? 0 : 255;
+                boosted[i] = v;
+                boosted[i + 1] = v;
+                boosted[i + 2] = v;
+                boosted[i + 3] = 255;
+            }
+            code = window.jsQR(boosted, w, h, { inversionAttempts: 'attemptBoth' });
+            return (code && code.data) ? code.data : null;
+        }
+
         function qrScanFrameLoop() {
             const video = document.getElementById('qr-video');
             const canvas = document.getElementById('qr-scan-canvas');
             if (!video || !canvas || !qrVideoStream) return;
 
-            if (video.readyState === video.HAVE_ENOUGH_DATA && typeof window.jsQR === 'function') {
-                const w = video.videoWidth;
-                const h = video.videoHeight;
-                if (w > 0 && h > 0) {
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                    ctx.drawImage(video, 0, 0, w, h);
-                    const imgData = ctx.getImageData(0, 0, w, h);
-                    const code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
-                    if (code && code.data) {
-                        stopQrCamera();
-                        handleDecodedQrValue(code.data);
-                        return;
+            if (video.readyState === video.HAVE_ENOUGH_DATA && !qrDetectBusy) {
+                const vw = video.videoWidth;
+                const vh = video.videoHeight;
+                if (vw > 0 && vh > 0) {
+                    // Intentar primero con BarcodeDetector nativo (más rápido y preciso en Android/Chrome)
+                    if (!qrBarcodeDetector && 'BarcodeDetector' in window) {
+                        try {
+                            qrBarcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                        } catch (_) {
+                            qrBarcodeDetector = false;
+                        }
+                    }
+                    if (qrBarcodeDetector) {
+                        qrDetectBusy = true;
+                        qrBarcodeDetector.detect(video).then(results => {
+                            if (results && results.length > 0 && results[0].rawValue) {
+                                stopQrCamera();
+                                handleDecodedQrValue(results[0].rawValue);
+                            }
+                        }).catch(() => {
+                            qrBarcodeDetector = false;
+                        }).finally(() => {
+                            qrDetectBusy = false;
+                        });
+                    } else if (typeof window.jsQR === 'function') {
+                        // Escalar frame manteniendo buena nitidez para QR densos de SUNAT
+                        const scale = Math.min(1, 960 / Math.max(vw, vh));
+                        const w = Math.max(1, Math.round(vw * scale));
+                        const h = Math.max(1, Math.round(vh * scale));
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                        ctx.drawImage(video, 0, 0, w, h);
+                        const decoded = decodeImageDataWithJsQr(canvas, ctx, w, h);
+                        if (decoded) {
+                            stopQrCamera();
+                            handleDecodedQrValue(decoded);
+                            return;
+                        }
                     }
                 }
             }
             qrScanRafId = requestAnimationFrame(qrScanFrameLoop);
         }
 
-        async function handleQrImageFile(event) {
-            const file = event.target.files && event.target.files[0];
-            event.target.value = '';
+        async function decodeQrFromImageFile(file) {
             if (!file) return;
-            if (typeof window.jsQR !== 'function') {
-                setQrStatus('No se cargó la librería de lectura QR. Verifique su conexión a internet.', 'error');
-                return;
-            }
             const reader = new FileReader();
-            reader.onload = () => {
+            reader.onload = async () => {
                 const img = new Image();
-                img.onload = () => {
+                img.onload = async () => {
+                    // Intentar con BarcodeDetector nativo primero
+                    if ('BarcodeDetector' in window) {
+                        try {
+                            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                            const results = await detector.detect(img);
+                            if (results && results.length > 0 && results[0].rawValue) {
+                                stopQrCamera();
+                                handleDecodedQrValue(results[0].rawValue);
+                                return;
+                            }
+                        } catch (_) {}
+                    }
+
+                    if (typeof window.jsQR !== 'function') {
+                        setQrStatus('No se cargó la librería de lectura QR. Verifique su conexión a internet.', 'error');
+                        return;
+                    }
+
                     const canvas = document.getElementById('qr-scan-canvas');
-                    const maxSide = 1280;
-                    let w = img.width, h = img.height;
-                    if (w > maxSide || h > maxSide) {
-                        const ratio = Math.min(maxSide / w, maxSide / h);
-                        w = Math.round(w * ratio);
-                        h = Math.round(h * ratio);
-                    }
-                    canvas.width = w;
-                    canvas.height = h;
                     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                    ctx.drawImage(img, 0, 0, w, h);
-                    const imgData = ctx.getImageData(0, 0, w, h);
-                    const code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
-                    if (code && code.data) {
-                        stopQrCamera();
-                        handleDecodedQrValue(code.data);
-                    } else {
-                        setQrStatus('No se detectó un código QR legible en la imagen. Intente con una foto más nítida o suba el PDF de la guía.', 'warning');
+
+                    // Probar en varias escalas (útil para capturas pequeñas de QR)
+                    const maxDim = Math.max(img.width, img.height);
+                    const scales = maxDim < 400 ? [2.5, 1.5, 1] : [1, Math.min(1, 1280 / maxDim)];
+                    for (const sc of scales) {
+                        const w = Math.max(1, Math.round(img.width * sc));
+                        const h = Math.max(1, Math.round(img.height * sc));
+                        canvas.width = w;
+                        canvas.height = h;
+                        ctx.imageSmoothingEnabled = false;
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(0, 0, w, h);
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const decoded = decodeImageDataWithJsQr(canvas, ctx, w, h);
+                        if (decoded) {
+                            stopQrCamera();
+                            handleDecodedQrValue(decoded);
+                            return;
+                        }
                     }
+
+                    setQrStatus('No se detectó un código QR legible en la imagen. Intente con una captura más nítida o suba directamente el PDF de la guía.', 'warning');
                 };
                 img.src = reader.result;
             };
             reader.readAsDataURL(file);
+        }
+
+        async function handleQrImageFile(event) {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            await decodeQrFromImageFile(file);
+        }
+
+        async function handleQrModalDrop(event) {
+            event.preventDefault();
+            const dz = document.getElementById('qr-dropzone');
+            if (dz) dz.classList.remove('border-[#CC0000]', 'bg-red-50/70');
+            const file = event.dataTransfer?.files?.[0];
+            if (!file) return;
+            if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+                const buf = await file.arrayBuffer();
+                await parseAndAttachGuiaPdf(buf, file.name, false);
+            } else if (file.type.startsWith('image/')) {
+                await decodeQrFromImageFile(file);
+            } else {
+                setQrStatus('Formato no compatible. Suelte un archivo PDF de guía o una imagen del código QR.', 'warning');
+            }
         }
 
         function processManualQrInput() {
@@ -7316,7 +7411,7 @@
                         a.click();
                         document.body.removeChild(a);
                     } catch (__) {}
-                    setQrStatus('QR de SUNAT detectado. Por política de seguridad de SUNAT, el navegador no permite leer el PDF directamente en segundo plano. Se abrió la descarga; una vez guardado el PDF, pulse «Cargar PDF descargado» para detectar el N.º de Guía automáticamente.', 'warning', val);
+                    setQrStatus('QR de SUNAT identificado. SUNAT bloquea la lectura automática directa desde un navegador sin servidor intermedio. Se abrió el enlace de descarga; en cuanto se guarde el PDF, arrástrelo abajo o pulse «Cargar PDF descargado» para extraer el N.º de Guía automáticamente.', 'warning', val);
                     return;
                 }
             }
@@ -7392,10 +7487,13 @@
                     fullText += ' ' + tc.items.map(it => it.str || '').join(' ');
                 }
 
-                const guia = extractGuiaNumberFromText(fullText);
+                // Normalizar espacios y saltos de línea del texto extraído del PDF
+                const normalized = fullText.replace(/\s+/g, ' ');
+                const guia = extractGuiaNumberFromText(normalized);
                 if (guia) {
                     document.getElementById('qr-detected-guia').value = guia;
                     setQrStatus(`Guía identificada automáticamente: ${guia}. El PDF quedó adjunto; pulse «Aplicar al reporte» para copiarlo.`, 'success');
+                    showToast(`N.º de Guía detectado: ${guia}`, 'success');
                 } else {
                     setQrStatus('El PDF se cargó correctamente, pero no se pudo identificar el N.º de Guía automáticamente. Ingréselo manualmente abajo.', 'warning');
                 }
