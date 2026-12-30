@@ -745,6 +745,12 @@
                             <option value="CON_REPORTE">Con reporte fotográfico</option>
                             <option value="SIN_REPORTE">Sin reporte fotográfico</option>
                         </select>
+                        <button type="button" id="btn-toolbar-upload-guia" onclick="openMultiGuiaModal()"
+                            title="Tomar foto o subir Guía de remisión (se convierte a PDF) y asignarla a uno o varios equipos"
+                            class="hidden min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#1A1A1A] hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-md transition whitespace-nowrap shrink-0 shadow-xs">
+                            <i data-lucide="file-up" class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#CC0000]"></i>
+                            <span>Subir Guía</span>
+                        </button>
                         <button type="button" onclick="exportEquipmentToCsv()"
                             title="Exportar los equipos visibles a CSV (Excel)"
                             class="min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-white border border-rd-border hover:bg-gray-50 text-[#111111] text-xs font-bold px-3 py-2 rounded-md transition whitespace-nowrap shrink-0">
@@ -814,20 +820,9 @@
             <!-- Equipment Table Card (Desktop) + Cards (Mobile) -->
             <section class="bg-white border border-rd-border rounded-lg overflow-hidden shadow-xs hidden md:block">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse min-w-[780px]">
-                        <thead>
-                            <tr class="bg-[#EFECE7] text-[11px] font-bold uppercase tracking-wider text-[#2E2E2E] border-b border-rd-border">
-                                <th id="th-select-all" class="hidden py-3 px-3 w-10 text-center">
-                                    <input type="checkbox" id="select-all-recepcion" onchange="toggleSelectAllRecepcion(this.checked)" title="Seleccionar todos los equipos con acta generada" aria-label="Seleccionar todos los equipos con acta generada" class="w-4 h-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000] cursor-pointer">
-                                </th>
-                                <th class="py-3 px-4 whitespace-nowrap">Código</th>
-                                <th class="py-3 px-4">Descripción</th>
-                                <th class="py-3 px-4 whitespace-nowrap">Marca</th>
-                                <th class="py-3 px-4 whitespace-nowrap">Modelo</th>
-                                <th class="py-3 px-4 whitespace-nowrap">Horómetro</th>
-                                <th class="py-3 px-4 whitespace-nowrap">Estado</th>
-                                <th class="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
-                            </tr>
+                    <table class="w-full text-left border-collapse min-w-[680px]">
+                        <thead id="equipment-thead">
+                            <!-- Rendered dynamically by JS -->
                         </thead>
                         <tbody id="equipment-tbody" class="divide-y divide-gray-200 text-xs sm:text-sm">
                             <!-- Rendered by JS -->
@@ -1220,7 +1215,8 @@
                     <div id="guia-attached-bar" class="hidden flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 text-xs text-emerald-950">
                         <div class="flex items-center gap-2 min-w-0">
                             <i data-lucide="file-check-2" class="w-4 h-4 text-emerald-700 shrink-0"></i>
-                            <span id="guia-attached-name" class="font-bold truncate">guia.jpg</span>
+                            <span id="guia-attached-name" class="font-bold truncate">guia.pdf</span>
+                            <span id="guia-pdf-badge" class="hidden shrink-0 px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-900 text-[9px] font-extrabold uppercase">PDF</span>
                         </div>
                         <button type="button" onclick="downloadAttachedGuiaFile()"
                             class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline shrink-0">
@@ -1229,13 +1225,29 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- Selección de equipos a los que corresponde esta guía -->
+                <div id="guia-equipment-selector-wrap" class="bg-rd-surface border border-rd-border rounded-lg p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[11px] font-extrabold uppercase text-[#111111]">
+                            ¿A qué equipos corresponde esta guía?
+                        </p>
+                        <button type="button" onclick="toggleSelectAllGuiaEquipment()" id="btn-guia-select-all"
+                            class="text-[10px] font-bold text-[#CC0000] hover:underline whitespace-nowrap">
+                            Seleccionar todos
+                        </button>
+                    </div>
+                    <div id="guia-equipment-checkbox-list" class="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
             </div>
 
             <div class="bg-rd-surface border-t border-rd-border px-4 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0">
                 <button type="button" onclick="closeGuiaModal()" class="rd-btn rd-btn-outline">Cerrar</button>
                 <button type="button" onclick="saveAndApplyGuia()" class="rd-btn rd-btn-primary">
                     <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                    <span>Guardar guía</span>
+                    <span id="btn-guia-save-label">Guardar y asignar guía</span>
                 </button>
             </div>
         </div>
@@ -1374,9 +1386,11 @@
                         <input
                             type="text"
                             id="pr-n-acta"
-                            oninput="clearFieldError(this); photoReportIsDirty = true;"
-                            placeholder="Ej. T01-000001"
-                            class="w-full min-h-[42px] bg-white px-3 py-2 text-sm font-semibold text-[#111111] border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#CC0000] focus:border-[#CC0000] transition"
+                            readonly
+                            aria-readonly="true"
+                            tabindex="-1"
+                            placeholder="T01-"
+                            class="w-full min-h-[42px] bg-[#EFECE6] px-3 py-2 text-sm font-extrabold text-[#CC0000] tracking-wide border border-rd-border rounded-md cursor-not-allowed focus:outline-none"
                         />
                     </div>
                     <div>
@@ -1568,13 +1582,9 @@
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 sm:gap-4">
                             <div>
-                                <div class="flex items-center justify-between gap-1 mb-1">
-                                    <label for="field-n-acta" class="block text-xs font-bold text-[#CC0000]">N.º de Acta</label>
-                                    <span id="field-n-acta-hint" class="text-[10px] font-semibold text-gray-500">Al finalizar</span>
-                                </div>
-                                <input type="text" id="field-n-acta" value="" placeholder="Se asigna al finalizar"
-                                    oninput="setWizardDirty(true); clearFieldError(this);"
-                                    class="w-full bg-red-50/60 border border-red-200 rounded-md px-3 py-2.5 text-sm font-extrabold text-[#CC0000] tracking-wide focus:outline-none focus:ring-2 focus:ring-[#CC0000]">
+                                <label for="field-n-acta" class="block text-xs font-bold text-[#CC0000] mb-1">N.º de Acta</label>
+                                <input type="text" id="field-n-acta" value="T01-" readonly aria-readonly="true" tabindex="-1"
+                                    class="w-full bg-[#EFECE6] border border-rd-border rounded-md px-3 py-2.5 text-sm font-extrabold text-[#CC0000] tracking-wide cursor-not-allowed focus:outline-none">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-gray-600 mb-1">Código de equipo</label>
@@ -2988,6 +2998,82 @@
             return used.has(norm) ? used.get(norm) : null;
         }
 
+        function findDuplicateGuiaMulti(nGuia, excludeOrderId, excludeEqIdsSet, excludeType) {
+            const norm = normalizeGuiaNumber(nGuia);
+            if (!norm) return null;
+            let conflict = null;
+            Object.entries(EQUIPMENT_BY_ORDER).forEach(([ordId, list]) => {
+                if (conflict) return;
+                (list || []).forEach(eq => {
+                    if (conflict) return;
+                    ['despacho', 'recepcion'].forEach(t => {
+                        if (conflict) return;
+                        const val = t === 'recepcion'
+                            ? (eq.receptionGuia || eq.receptionPhotoReport?.nGuia || '')
+                            : (eq.dispatchGuia || eq.dispatchPhotoReport?.nGuia || '');
+                        if (normalizeGuiaNumber(val) !== norm) return;
+                        if (ordId === excludeOrderId && t === excludeType && excludeEqIdsSet.has(eq.id)) return;
+                        conflict = { orderId: ordId, eqId: eq.id, eqCode: eq.code, type: t };
+                    });
+                });
+            });
+            return conflict;
+        }
+
+        // Convierte una imagen JPEG (data URL) en un PDF A4 real de 1 página (sin librerías externas)
+        function convertJpegDataUrlToPdfDataUrl(jpegDataUrl, imgWidth, imgHeight) {
+            try {
+                const b64 = jpegDataUrl.split(',')[1] || '';
+                const binStr = atob(b64);
+                const imgBytes = new Uint8Array(binStr.length);
+                for (let i = 0; i < binStr.length; i++) imgBytes[i] = binStr.charCodeAt(i);
+
+                const isLandscape = imgWidth > imgHeight;
+                const pageW = isLandscape ? 842 : 595;
+                const pageH = isLandscape ? 595 : 842;
+                const margin = 18;
+                const maxW = pageW - margin * 2;
+                const maxH = pageH - margin * 2;
+                const ratio = Math.min(maxW / Math.max(1, imgWidth), maxH / Math.max(1, imgHeight));
+                const drawW = (imgWidth * ratio).toFixed(2);
+                const drawH = (imgHeight * ratio).toFixed(2);
+                const drawX = ((pageW - parseFloat(drawW)) / 2).toFixed(2);
+                const drawY = ((pageH - parseFloat(drawH)) / 2).toFixed(2);
+
+                const enc = new TextEncoder();
+                const parts = [];
+                const offsets = [0];
+                let cursor = 0;
+                const pushBytes = (u8) => { parts.push(u8); cursor += u8.length; };
+                const pushStr = (s) => pushBytes(enc.encode(s));
+
+                pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+                offsets.push(cursor); pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+                offsets.push(cursor); pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+                offsets.push(cursor); pushStr(`3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 4 0 R >> >> /MediaBox [0 0 ${pageW} ${pageH}] /Contents 5 0 R >>\nendobj\n`);
+                offsets.push(cursor);
+                pushStr(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${Math.round(imgWidth)} /Height ${Math.round(imgHeight)} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+                pushBytes(imgBytes);
+                pushStr('\nendstream\nendobj\n');
+                const contentStream = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
+                offsets.push(cursor);
+                pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
+                const xrefStart = cursor;
+                pushStr(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+                for (let i = 1; i < offsets.length; i++) {
+                    pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+                }
+                pushStr(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+                const total = new Uint8Array(cursor);
+                let pos = 0;
+                for (const p of parts) { total.set(p, pos); pos += p.length; }
+                return `data:application/pdf;base64,${arrayBufferToBase64(total.buffer)}`;
+            } catch (_) {
+                return jpegDataUrl;
+            }
+        }
+
         function peekNextGuiaNumber(preferredSerie = 'T003') {
             syncGuiaCounterFromData();
             const used = getAllUsedGuiaNumbers();
@@ -3912,15 +3998,68 @@
 
             lastFilteredEquipment = filtered;
 
+            // Show toolbar "Subir Guía" button in active Despacho / Recepción modes
+            const btnToolbarGuia = document.getElementById('btn-toolbar-upload-guia');
+            if (btnToolbarGuia) {
+                btnToolbarGuia.classList.toggle('hidden', isRegistradas || isRecRegistradas);
+            }
+
+            // Dynamic desktop table header (removes Descripción, Marca, Modelo; gives each action its own column)
+            const theadEl = document.getElementById('equipment-thead');
+            const actaColLabel = isRecepcion ? 'Acta de Recepción' : 'Acta de Despacho';
+            if (theadEl) {
+                if (isRegistradas || isRecRegistradas) {
+                    theadEl.innerHTML = `
+                        <tr class="bg-[#EFECE7] text-[11px] font-bold uppercase tracking-wider text-[#2E2E2E] border-b border-rd-border">
+                            <th class="py-3 px-4 whitespace-nowrap">Código</th>
+                            <th class="py-3 px-4 whitespace-nowrap">Horómetro</th>
+                            <th class="py-3 px-4 whitespace-nowrap">Estado</th>
+                            <th class="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
+                        </tr>`;
+                } else {
+                    theadEl.innerHTML = `
+                        <tr class="bg-[#EFECE7] text-[11px] font-bold uppercase tracking-wider text-[#2E2E2E] border-b border-rd-border">
+                            <th id="th-select-all" class="py-3 px-3 w-10 text-center">
+                                <input type="checkbox" id="select-all-recepcion" onchange="toggleSelectAllRecepcion(this.checked)" title="Seleccionar todos los equipos con acta generada" aria-label="Seleccionar todos los equipos con acta generada" class="w-4 h-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000] cursor-pointer">
+                            </th>
+                            <th class="py-3 px-4 whitespace-nowrap">Código</th>
+                            <th class="py-3 px-4 whitespace-nowrap">Horómetro</th>
+                            <th class="py-3 px-4 whitespace-nowrap">Estado</th>
+                            <th class="py-3 px-3 text-center whitespace-nowrap">${actaColLabel}</th>
+                            <th class="py-3 px-3 text-center whitespace-nowrap">Reporte Fotográfico</th>
+                            <th class="py-3 px-3 text-center whitespace-nowrap">Guía de remisión</th>
+                        </tr>`;
+                }
+            }
+
+            // Helper for Guía de remisión status cell (shows only whether it is loaded or not)
+            const buildGuiaStatusCell = (eq, docType) => {
+                const guiaFile = getEquipmentGuiaPdf(eq, docType);
+                const guiaNum = getEquipmentGuiaNumber(eq, docType);
+                const isLoaded = Boolean(guiaFile && guiaFile.data);
+                if (isLoaded) {
+                    return `<button type="button" onclick="openGuiaPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')"
+                        title="Ver PDF de la guía"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition whitespace-nowrap">
+                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                        <span>Cargada</span>
+                    </button>${guiaNum ? `<div class="text-[10px] font-bold text-gray-600 mt-0.5">${escapeAttr(guiaNum)}</div>` : ''}`;
+                }
+                return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-500 border border-gray-200 text-[11px] font-semibold whitespace-nowrap">
+                    <i data-lucide="clock" class="w-3 h-3"></i>
+                    <span>Sin cargar</span>
+                </span>`;
+            };
+
             // Desktop table
             const tbody = document.getElementById('equipment-tbody');
             if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="${showCheckboxes ? 8 : 7}" class="py-10 px-4 text-center text-sm text-gray-500 font-medium">No se encontraron equipos con los filtros actuales.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="${(isRegistradas || isRecRegistradas) ? 4 : 7}" class="py-10 px-4 text-center text-sm text-gray-500 font-medium">No se encontraron equipos con los filtros actuales.</td></tr>`;
             } else {
                 tbody.innerHTML = filtered.map(eq => {
                     let statusBadge = '';
-                    let actionBtn = '';
                     let checkboxCell = '';
+                    let trailingCells = '';
                     const hourDisplay = getDisplayedHourMeter(eq, currentMode);
 
                     if (isRecepcion) {
@@ -3941,47 +4080,32 @@
                                     class="w-4 h-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000] ${canSelect ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}" />
                             </td>`;
 
-                        const guiaBtn = `<button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'recepcion')"
-                            class="rd-btn rd-btn-outline" title="Tomar foto o subir Guía de remisión">
-                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
-                            <span>Guía de remisión</span>
-                        </button>`;
-                        const photoBtn = `${guiaBtn}<button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'recepcion')"
-                            class="rd-btn ${hasPhoto ? 'rd-btn-outline' : 'rd-btn-secondary'}">
-                            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                            <span>${hasPhoto ? 'Editar reporte' : 'Reporte fotog.'}</span>
-                        </button>`;
-
                         const photoMiniTag = buildPhotoBadgeHtml(eq, 'recepcion');
-
+                        let actaCellBtn = '';
                         if (isReceivedEq) {
                             statusBadge = `<div class="flex flex-col items-start gap-1">
                                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold uppercase tracking-wide bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap"><i data-lucide="package-check" class="w-3.5 h-3.5"></i>RECEPCIONADO</span>
                                 ${photoMiniTag}
                             </div>`;
-                            actionBtn = `<div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Consultar acta</span></button>
-                                ${photoBtn}
-                            </div>`;
+                            actaCellBtn = `<button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Consultar acta</span></button>`;
                         } else if (isActaDone) {
                             statusBadge = `<div class="flex flex-col items-start gap-1">
                                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap"><i data-lucide="file-check-2" class="w-3.5 h-3.5"></i>ACTA GENERADA</span>
                                 ${photoMiniTag}
                             </div>`;
-                            actionBtn = `<div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Editar acta</span></button>
-                                ${photoBtn}
-                            </div>`;
+                            actaCellBtn = `<button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Editar acta</span></button>`;
                         } else {
                             statusBadge = `<div class="flex flex-col items-start gap-1">
                                 <span class="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold uppercase tracking-wide bg-[#dcfce7] text-[#166534] border border-emerald-200 whitespace-nowrap">EN OBRA</span>
                                 ${hasPhoto ? photoMiniTag : ''}
                             </div>`;
-                            actionBtn = `<div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-primary"><span>Generar acta</span></button>
-                                ${photoBtn}
-                            </div>`;
+                            actaCellBtn = `<button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-primary"><span>Generar acta</span></button>`;
                         }
+                        const photoCellBtn = `<button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'recepcion')" class="rd-btn ${hasPhoto ? 'rd-btn-outline' : 'rd-btn-secondary'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i><span>${hasPhoto ? 'Editar reporte' : 'Reporte fotog.'}</span></button>`;
+                        trailingCells = `
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap">${actaCellBtn}</td>
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap">${photoCellBtn}</td>
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap">${buildGuiaStatusCell(eq, 'recepcion')}</td>`;
                     } else if (isRegistradas || isRecRegistradas) {
                         const docType = isRecRegistradas ? 'recepcion' : 'despacho';
                         const hasPhoto = hasPhotoReport(eq, docType);
@@ -4001,14 +4125,14 @@
                         </div>`;
 
                         const hasGuiaFile = Boolean(getEquipmentGuiaPdf(eq, docType));
-                        actionBtn = `<div class="grid grid-cols-2 gap-1.5 w-[268px] ml-auto">
+                        trailingCells = `<td class="py-3.5 px-4 text-right"><div class="grid grid-cols-2 gap-1.5 w-[268px] ml-auto">
                             <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline w-full"><i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Editar acta</span></button>
                             <button type="button" onclick="openPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline w-full"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span>PDF acta</span></button>
                             <button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline w-full"><i data-lucide="camera" class="w-3.5 h-3.5"></i><span>Editar reporte</span></button>
                             <button type="button" onclick="${hasPhoto ? `openPhotoReportPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')` : `showToast('Aún no se ha guardado el reporte fotográfico. Use «Editar reporte».', 'info')`}" class="rd-btn ${hasPhoto ? 'rd-btn-secondary' : 'rd-btn-outline opacity-60'} w-full"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span>PDF reporte</span></button>
                             <button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline w-full"><i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>Editar guía</span></button>
                             <button type="button" onclick="openGuiaPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn ${hasGuiaFile ? 'rd-btn-secondary' : 'rd-btn-outline opacity-60'} w-full"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span>PDF guía</span></button>
-                        </div>`;
+                        </div></td>`;
                     } else {
                         const isDone = eq.status === 'ACTA GENERADA';
                         const isSignedDisp = Boolean(eq.dispatchSignature);
@@ -4038,38 +4162,23 @@
                             ${photoMiniTag}
                         </div>`;
 
-                        const guiaBtn = `<button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'despacho')"
-                            class="rd-btn rd-btn-outline" title="Tomar foto o subir Guía de remisión">
-                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
-                            <span>Guía de remisión</span>
-                        </button>`;
-                        const photoBtn = `${guiaBtn}<button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'despacho')"
-                            class="rd-btn ${hasPhoto ? 'rd-btn-outline' : 'rd-btn-secondary'}">
-                            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                            <span>${hasPhoto ? 'Editar reporte' : 'Reporte fotog.'}</span>
-                        </button>`;
-
-                        actionBtn = isDone
-                            ? `<div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="${isSignedDisp ? 'eye' : 'pencil'}" class="w-3.5 h-3.5"></i><span>${isOrderClosed || isSignedDisp ? 'Consultar acta' : 'Editar acta'}</span></button>
-                                ${photoBtn}
-                            </div>`
-                            : `<div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-primary"><span>Generar acta</span></button>
-                                ${photoBtn}
-                            </div>`;
+                        const actaCellBtn = isDone
+                            ? `<button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-outline"><i data-lucide="${isSignedDisp ? 'eye' : 'pencil'}" class="w-3.5 h-3.5"></i><span>${isOrderClosed || isSignedDisp ? 'Consultar acta' : 'Editar acta'}</span></button>`
+                            : `<button type="button" onclick="openWizardForEquipment('${escapeAttr(eq.id)}')" class="rd-btn rd-btn-primary"><span>Generar acta</span></button>`;
+                        const photoCellBtn = `<button type="button" onclick="openPhotoReport('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', 'despacho')" class="rd-btn ${hasPhoto ? 'rd-btn-outline' : 'rd-btn-secondary'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i><span>${hasPhoto ? 'Editar reporte' : 'Reporte fotog.'}</span></button>`;
+                        trailingCells = `
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap">${actaCellBtn}</td>
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap">${photoCellBtn}</td>
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap">${buildGuiaStatusCell(eq, 'despacho')}</td>`;
                     }
 
                     return `
                         <tr class="hover:bg-gray-50/80 transition">
                             ${checkboxCell}
                             <td class="py-3.5 px-4 font-extrabold text-[#111111] whitespace-nowrap">${escapeAttr(eq.code)}${buildActaAndGuiaTagsHtml(eq, docTypeForFilter)}</td>
-                            <td class="py-3.5 px-4 font-medium text-[#111111]">${escapeAttr(eq.desc)}</td>
-                            <td class="py-3.5 px-4 text-gray-700 whitespace-nowrap">${escapeAttr(eq.brand)}</td>
-                            <td class="py-3.5 px-4 text-gray-700 whitespace-nowrap">${escapeAttr(eq.model)}</td>
                             <td class="py-3.5 px-4 font-medium text-gray-700 whitespace-nowrap">${escapeAttr(hourDisplay)}</td>
                             <td class="py-3.5 px-4">${statusBadge}</td>
-                            <td class="py-3.5 px-4 text-right">${actionBtn}</td>
+                            ${trailingCells}
                         </tr>
                     `;
                 }).join('');
@@ -4172,10 +4281,12 @@
                                                     <span>${hasPhoto ? 'Editar fotos' : 'Fotos'}</span>
                                                 </button>
                                             </div>
-                                            <button type="button" onclick="openGuiaModal('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="rd-btn rd-btn-outline w-full">
-                                                <i data-lucide="file-text" class="w-4 h-4"></i>
-                                                <span>Guía de remisión</span>
-                                            </button>
+                                            <div class="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-md px-3 py-2 text-xs">
+                                                <span class="font-bold text-gray-700">Guía de remisión</span>
+                                                ${hasGuiaFileMob
+                                                    ? `<button type="button" onclick="openGuiaPdfPreview('${escapeAttr(order.id)}', '${escapeAttr(eq.id)}', '${docType}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>Cargada</span></button>`
+                                                    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 text-[11px] font-semibold"><i data-lucide="clock" class="w-3 h-3"></i><span>Sin cargar</span></span>`}
+                                            </div>
                                        </div>`}
                             </div>`;
                     }).join('');
@@ -4605,12 +4716,10 @@
             }
 
             const actaFieldEl = document.getElementById('field-n-acta');
-            const actaHintEl = document.getElementById('field-n-acta-hint');
             if (actaFieldEl) {
                 const existingActa = (savedSnap?.nActa || '').trim();
-                actaFieldEl.value = existingActa;
+                actaFieldEl.value = existingActa || 'T01-';
                 clearFieldError(actaFieldEl);
-                if (actaHintEl) actaHintEl.textContent = existingActa ? 'Asignado' : 'Al finalizar';
             }
             document.getElementById('field-codigo').value = eq.code;
             document.getElementById('field-equipo').value = eq.fullTitle;
@@ -5523,7 +5632,7 @@
             const snapshot = captureFormSnapshot();
             const isRecepcion = currentMode === 'recepcion' || currentMode === 'recepcion-registradas';
             const docTypeActa = isRecepcion ? 'recepcion' : 'despacho';
-            if (!snapshot.nActa) {
+            if (!snapshot.nActa || /^T01-?$/i.test(snapshot.nActa)) {
                 snapshot.nActa = allocateNextActaNumber(order.id, eq.id, eq.code, docTypeActa);
             } else {
                 snapshot.nActa = normalizeActaNumber(snapshot.nActa);
@@ -7289,9 +7398,11 @@
         function updateGuiaAttachedBar() {
             const bar = document.getElementById('guia-attached-bar');
             const nameEl = document.getElementById('guia-attached-name');
+            const badgeEl = document.getElementById('guia-pdf-badge');
             if (!bar || !nameEl) return;
             if (guiaModalContext.fileData) {
-                nameEl.textContent = guiaModalContext.fileName || 'guia_remision.jpg';
+                nameEl.textContent = guiaModalContext.fileName || 'guia_remision.pdf';
+                if (badgeEl) badgeEl.classList.toggle('hidden', !guiaModalContext.fileData.startsWith('data:application/pdf'));
                 bar.classList.remove('hidden');
             } else {
                 bar.classList.add('hidden');
@@ -7336,28 +7447,91 @@
             openGuiaModal(orderId, eqId, type, true);
         }
 
-        function openGuiaModal(orderId, eqId, type = 'despacho', fromPhotoReport = false) {
-            const ord = ORDERS_LIST.find(o => o.id === orderId) || getActiveOrder();
-            const eq = (EQUIPMENT_BY_ORDER[ord.id] || []).find(e => e.id === eqId);
-            if (!eq) return;
+        function openMultiGuiaModal() {
+            const ord = getActiveOrder();
+            if (!ord) return;
+            const type = (currentMode === 'recepcion' || currentMode === 'recepcion-registradas') ? 'recepcion' : 'despacho';
+            openGuiaModal(ord.id, null, type, false, true);
+        }
 
-            const existingGuia = fromPhotoReport
-                ? ((document.getElementById('pr-n-guia')?.value || '').trim() || getEquipmentGuiaNumber(eq, type))
-                : getEquipmentGuiaNumber(eq, type);
-            const existingFile = getEquipmentGuiaPdf(eq, type);
+        function renderGuiaEquipmentCheckboxes(orderId, type, preselectedIds = []) {
+            const listEl = document.getElementById('guia-equipment-checkbox-list');
+            if (!listEl) return;
+            const preSet = new Set(preselectedIds);
+            const eqList = EQUIPMENT_BY_ORDER[orderId] || [];
+            listEl.innerHTML = eqList.map(eq => {
+                const checked = preSet.has(eq.id);
+                const curGuia = getEquipmentGuiaNumber(eq, type);
+                const hasFile = Boolean(getEquipmentGuiaPdf(eq, type));
+                return `<label class="flex items-center justify-between gap-2 bg-white border border-gray-200 hover:border-[#CC0000]/50 rounded-md px-3 py-2 cursor-pointer transition">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <input type="checkbox" name="guia-eq-check" value="${escapeAttr(eq.id)}" ${checked ? 'checked' : ''}
+                            onchange="syncGuiaSelectAllLabel()"
+                            class="w-4 h-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000] shrink-0" />
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-[#111111]">${escapeAttr(eq.code)}</div>
+                            <div class="text-[10px] text-gray-500 truncate">${escapeAttr(eq.desc)}</div>
+                        </div>
+                    </div>
+                    ${hasFile ? `<span class="shrink-0 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">${escapeAttr(curGuia || 'Cargada')}</span>` : `<span class="shrink-0 text-[10px] font-semibold text-gray-400 whitespace-nowrap">Sin guía</span>`}
+                </label>`;
+            }).join('');
+            syncGuiaSelectAllLabel();
+        }
+
+        function syncGuiaSelectAllLabel() {
+            const boxes = Array.from(document.querySelectorAll('input[name="guia-eq-check"]'));
+            const btn = document.getElementById('btn-guia-select-all');
+            if (!btn || boxes.length === 0) return;
+            const allChecked = boxes.every(b => b.checked);
+            btn.textContent = allChecked ? 'Limpiar selección' : 'Seleccionar todos';
+        }
+
+        function toggleSelectAllGuiaEquipment() {
+            const boxes = Array.from(document.querySelectorAll('input[name="guia-eq-check"]'));
+            if (boxes.length === 0) return;
+            const allChecked = boxes.every(b => b.checked);
+            boxes.forEach(b => { b.checked = !allChecked; });
+            syncGuiaSelectAllLabel();
+        }
+
+        function openGuiaModal(orderId, eqId, type = 'despacho', fromPhotoReport = false, isMultiNew = false) {
+            const ord = ORDERS_LIST.find(o => o.id === orderId) || getActiveOrder();
+            const eqList = EQUIPMENT_BY_ORDER[ord.id] || [];
+            const eq = eqId ? eqList.find(e => e.id === eqId) : null;
+
+            const existingGuia = eq
+                ? (fromPhotoReport ? ((document.getElementById('pr-n-guia')?.value || '').trim() || getEquipmentGuiaNumber(eq, type)) : getEquipmentGuiaNumber(eq, type))
+                : '';
+            const existingFile = eq ? getEquipmentGuiaPdf(eq, type) : null;
             const isImg = existingFile?.data && existingFile.data.startsWith('data:image/');
+            const isPdf = existingFile?.data && existingFile.data.startsWith('data:application/pdf');
+
+            let preselected = [];
+            if (isMultiNew) {
+                preselected = [];
+            } else if (eq && existingGuia) {
+                const normExisting = normalizeGuiaNumber(existingGuia);
+                preselected = eqList.filter(item => normalizeGuiaNumber(getEquipmentGuiaNumber(item, type)) === normExisting).map(item => item.id);
+                if (!preselected.includes(eq.id)) preselected.push(eq.id);
+            } else if (eq) {
+                preselected = [eq.id];
+            }
 
             guiaModalContext = {
                 orderId: ord.id,
-                eqId: eq.id,
+                eqId: eq ? eq.id : null,
                 type,
                 fromPhotoReport,
+                isMultiNew,
                 fileName: existingFile?.name || '',
                 fileData: existingFile?.data || '',
-                fileType: isImg ? 'image' : (existingFile?.data ? 'pdf' : '')
+                fileType: isPdf ? 'pdf' : (isImg ? 'image' : '')
             };
 
-            document.getElementById('guia-modal-subtitle').textContent = `${eq.code} · ${type === 'recepcion' ? 'Recepción' : 'Despacho'} · ${ord.id}`;
+            document.getElementById('guia-modal-subtitle').textContent = eq
+                ? `${eq.code} · ${type === 'recepcion' ? 'Recepción' : 'Despacho'} · ${ord.id}`
+                : `Asignar guía a equipos · ${type === 'recepcion' ? 'Recepción' : 'Despacho'} · ${ord.id}`;
             const suggestedGuia = peekNextGuiaNumber('T003');
             const guiaNumEl = document.getElementById('guia-detected-number');
             guiaNumEl.value = existingGuia || '';
@@ -7368,6 +7542,7 @@
                 suggestLabel.textContent = `Usar ${suggestedGuia}`;
                 suggestBtn.dataset.suggested = suggestedGuia;
             }
+            renderGuiaEquipmentCheckboxes(ord.id, type, preselected);
             updateGuiaAttachedBar();
 
             document.getElementById('guia-modal').classList.remove('hidden');
@@ -7375,6 +7550,26 @@
 
             if (isImg) {
                 showGuiaPreview(existingFile.data);
+            } else if (isPdf && typeof window.pdfjsLib !== 'undefined') {
+                const wrap = document.getElementById('guia-preview-wrap');
+                if (wrap) wrap.classList.add('hidden');
+                try {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    const b64 = existingFile.data.split(',')[1] || '';
+                    const bin = atob(b64);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    window.pdfjsLib.getDocument({ data: bytes.buffer }).promise.then(pdf => pdf.getPage(1)).then(page => {
+                        const vp = page.getViewport({ scale: 1.4 });
+                        const c = document.getElementById('guia-work-canvas');
+                        c.width = vp.width; c.height = vp.height;
+                        const ctx = c.getContext('2d');
+                        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height);
+                        return page.render({ canvasContext: ctx, viewport: vp }).promise.then(() => showGuiaPreview(c.toDataURL('image/jpeg', 0.85)));
+                    }).catch(() => startGuiaCamera());
+                } catch (_) {
+                    startGuiaCamera();
+                }
             } else {
                 const wrap = document.getElementById('guia-preview-wrap');
                 if (wrap) wrap.classList.add('hidden');
@@ -7485,14 +7680,15 @@
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-            const eqCode = guiaModalContext.eqId || 'equipo';
-            guiaModalContext.fileName = `Guia_${eqCode}_${Date.now()}.jpg`;
-            guiaModalContext.fileData = dataUrl;
-            guiaModalContext.fileType = 'image';
+            const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            const pdfDataUrl = convertJpegDataUrlToPdfDataUrl(jpegDataUrl, canvas.width, canvas.height);
+            const ordTag = guiaModalContext.orderId || 'pedido';
+            guiaModalContext.fileName = `Guia_${ordTag}_${Date.now()}.pdf`;
+            guiaModalContext.fileData = pdfDataUrl;
+            guiaModalContext.fileType = 'pdf';
             updateGuiaAttachedBar();
-            showGuiaPreview(dataUrl);
-            showToast('Foto de la guía cargada. Ingrese el N.º de Guía manualmente.', 'success');
+            showGuiaPreview(jpegDataUrl);
+            showToast('Foto convertida a PDF. Ingrese el N.º de Guía y seleccione los equipos.', 'success');
         }
 
         async function handleGuiaFileSelected(event) {
@@ -7517,13 +7713,15 @@
                         ctx.fillStyle = '#FFFFFF';
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
                         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-                        guiaModalContext.fileName = file.name;
-                        guiaModalContext.fileData = dataUrl;
-                        guiaModalContext.fileType = 'image';
+                        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.86);
+                        const pdfDataUrl = convertJpegDataUrlToPdfDataUrl(jpegDataUrl, canvas.width, canvas.height);
+                        const baseName = file.name.replace(/\.[^.]+$/, '') || 'guia_remision';
+                        guiaModalContext.fileName = `${baseName}.pdf`;
+                        guiaModalContext.fileData = pdfDataUrl;
+                        guiaModalContext.fileType = 'pdf';
                         updateGuiaAttachedBar();
-                        showGuiaPreview(dataUrl);
-                        showToast('Foto de la guía cargada. Ingrese el N.º de Guía manualmente.', 'success');
+                        showGuiaPreview(jpegDataUrl);
+                        showToast('Foto convertida a PDF. Ingrese el N.º de Guía y seleccione los equipos.', 'success');
                     };
                     img.src = reader.result;
                 };
@@ -7681,41 +7879,48 @@
         }
 
         function saveAndApplyGuia() {
-            const { orderId, eqId, type, fromPhotoReport, fileName, fileData } = guiaModalContext;
-            const eq = (EQUIPMENT_BY_ORDER[orderId] || []).find(e => e.id === eqId);
+            const { orderId, type, fromPhotoReport, fileName, fileData } = guiaModalContext;
+            const eqList = EQUIPMENT_BY_ORDER[orderId] || [];
             const rawGuiaVal = (document.getElementById('guia-detected-number')?.value || '').trim();
             const guiaVal = normalizeGuiaNumber(rawGuiaVal);
 
+            const selectedIds = Array.from(document.querySelectorAll('input[name="guia-eq-check"]:checked')).map(cb => cb.value);
+            if (selectedIds.length === 0) {
+                showToast('Seleccione al menos un equipo al que corresponde esta guía.', 'info');
+                return;
+            }
             if (!guiaVal && !fileData) {
                 showToast('Tome una foto, suba la guía o ingrese el N.º de Guía antes de guardar.', 'info');
                 return;
             }
-            if (!eq) {
-                closeGuiaModal();
-                return;
-            }
+
+            const selectedSet = new Set(selectedIds);
             if (guiaVal) {
-                const dupGuia = findDuplicateGuia(guiaVal, orderId, eqId, type);
+                const dupGuia = findDuplicateGuiaMulti(guiaVal, orderId, selectedSet, type);
                 if (dupGuia) {
                     const input = document.getElementById('guia-detected-number');
                     if (input) input.focus();
-                    showToast(`El N.º de Guía ${guiaVal} ya existe en ${dupGuia.eqCode} (${dupGuia.orderId}). No se permiten guías duplicadas.`, 'error');
+                    showToast(`El N.º de Guía ${guiaVal} ya existe en ${dupGuia.eqCode} (${dupGuia.orderId}). Use otro número correlativo.`, 'error');
                     return;
                 }
                 reserveGuiaNumber(guiaVal);
             }
 
-            if (type === 'recepcion') {
-                eq.receptionGuia = guiaVal;
-                if (fileData) { eq.receptionGuiaPdfData = fileData; eq.receptionGuiaPdfName = fileName || 'guia_remision'; }
-                if (eq.receptionPhotoReport) eq.receptionPhotoReport.nGuia = guiaVal;
-            } else {
-                eq.dispatchGuia = guiaVal;
-                if (fileData) { eq.dispatchGuiaPdfData = fileData; eq.dispatchGuiaPdfName = fileName || 'guia_remision'; }
-                if (eq.dispatchPhotoReport) eq.dispatchPhotoReport.nGuia = guiaVal;
-            }
+            const finalFileName = guiaVal ? `Guia_${guiaVal}.pdf` : (fileName || 'guia_remision.pdf');
+            const targetEqs = eqList.filter(e => selectedSet.has(e.id));
+            targetEqs.forEach(item => {
+                if (type === 'recepcion') {
+                    item.receptionGuia = guiaVal;
+                    if (fileData) { item.receptionGuiaPdfData = fileData; item.receptionGuiaPdfName = finalFileName; }
+                    if (item.receptionPhotoReport) item.receptionPhotoReport.nGuia = guiaVal;
+                } else {
+                    item.dispatchGuia = guiaVal;
+                    if (fileData) { item.dispatchGuiaPdfData = fileData; item.dispatchGuiaPdfName = finalFileName; }
+                    if (item.dispatchPhotoReport) item.dispatchPhotoReport.nGuia = guiaVal;
+                }
+            });
 
-            if (activePhotoContext && activePhotoContext.orderId === orderId && activePhotoContext.eqId === eqId && activePhotoContext.type === type && activePhotoContext.draft) {
+            if (activePhotoContext && activePhotoContext.orderId === orderId && selectedSet.has(activePhotoContext.eqId) && activePhotoContext.type === type && activePhotoContext.draft) {
                 activePhotoContext.draft.nGuia = guiaVal;
                 const guiaInput = document.getElementById('pr-n-guia');
                 if (guiaInput) {
@@ -7728,11 +7933,10 @@
             saveStateToStorage();
             renderEquipmentTable();
             closeGuiaModal();
+            const codesLabel = targetEqs.map(e => e.code).join(', ');
             showToast(guiaVal
-                ? `Guía ${guiaVal} guardada y copiada al Reporte Fotográfico de ${eq.code}.`
-                : `Foto de la guía guardada para ${eq.code}. Ingrese el N.º de Guía manualmente en el Reporte Fotográfico.`,
-                'success'
-            );
+                ? `Guía ${guiaVal} (PDF) asignada a: ${codesLabel}.`
+                : `Guía PDF asignada a: ${codesLabel}.`, 'success');
         }
 
         // ==================== INICIALIZACIÓN ====================
